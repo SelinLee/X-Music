@@ -8,7 +8,7 @@ import 'package:pointycastle/export.dart';
 
 /// 网易云安卓端的 XEAPI 加密，取高音质（无损以上）播放地址要走这条。
 ///
-/// 实现参照 NeteaseCloudMusicApiEnhanced/api-enhanced 的 `util/crypto.js`：
+/// 加密流程：
 /// - 先用 [registerForm] 向 `/api/bsr/sk/get` 换一把服务端 X25519 公钥（[XeapiPublicKey]）；
 /// - 每个请求随机一把 16 字节动态密钥，请求明文经「静态密钥 AES → 随机异或 + 旋转 → 动态密钥 AES」得到 `C`；
 /// - 动态密钥用 X25519 + HKDF + AES-GCM 封给服务端公钥得到 `S`；
