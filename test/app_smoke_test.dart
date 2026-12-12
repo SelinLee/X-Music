@@ -92,7 +92,7 @@ void main() {
     await settle(tester);
     // 默认是扫码；假接口没给 key，显示错误而不是一直转圈。
     expect(find.text('获取二维码失败'), findsOneWidget);
-    expect(find.text('手机号'), findsNothing);
+    expect(find.text('手机号'), findsOneWidget);
     await tester.tap(find.text('Cookie'));
     await settle(tester);
     expect(find.text('验证并登录'), findsOneWidget);
