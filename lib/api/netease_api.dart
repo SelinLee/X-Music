@@ -129,6 +129,71 @@ class NeteaseApi {
     );
   }
 
+  // ---------------------------------------------------------------- 手机号登录
+  //
+  // 对齐 laoshuikaixue/api-enhanced 新版接口：
+  // 验证码优先走 /api/middle/captcha/sent/v1（EAPI），失败回退 /api/sms/captcha/sent（WEAPI）；
+  // 登录走 /api/w/login/cellphone（WEAPI），支持短信验证码或密码（MD5）。
+
+  /// 发送手机登录短信验证码。
+  Future<void> sendCaptcha(String phone, {String countryCode = '86'}) async {
+    final p = phone.trim();
+    final ct = countryCode.trim().isEmpty ? '86' : countryCode.trim();
+    await _withFallback(
+      () => _eapi('/api/middle/captcha/sent/v1', {
+        'ctcode': ct,
+        'secrete': 'music_middleuser_pclogin',
+        'cellphone': p,
+        'scene': '0',
+      }, anonymous: true),
+      () => _weapi('/api/sms/captcha/sent', {
+        'ctcode': ct,
+        'secrete': 'music_middleuser_pclogin',
+        'cellphone': p,
+      }, anonymous: true),
+    );
+  }
+
+  /// 手机号登录（验证码或密码二选一），返回服务端下发的 Cookie。
+  Future<Map<String, String>> loginCellphone({
+    required String phone,
+    String countryCode = '86',
+    String? captcha,
+    String? password,
+  }) async {
+    final p = phone.trim();
+    final ct = countryCode.trim().isEmpty ? '86' : countryCode.trim();
+    final code = captcha?.trim() ?? '';
+    final params = <String, Object?>{
+      'type': '1',
+      'https': 'true',
+      'phone': p,
+      'countrycode': ct,
+      if (code.isNotEmpty)
+        'captcha': code
+      else
+        'password': crypto.md5.convert(utf8.encode(password ?? '')).toString(),
+      'remember': 'true',
+      'secureCaptcha': '',
+    };
+    final body = jsonEncode({...params, 'csrf_token': ''});
+    final res = await _post(
+      Uri.parse('https://music.163.com/weapi/w/login/cellphone'),
+      WeapiCrypto.encrypt(body, random: _random),
+      ClientProfile.web,
+      anonymous: true,
+    );
+    final data = _check(_decodeJson(utf8.decode(res.bodyBytes)));
+    final cookies = <String, String>{
+      ...parseSetCookie(res.headers['set-cookie']),
+      if (_str(data['cookie']) case final raw?) ...parseCookie(raw),
+    };
+    if (!cookies.containsKey('MUSIC_U')) {
+      throw ApiException(_str(data['message']) ?? _str(data['msg']) ?? '登录失败，未收到登录凭证');
+    }
+    return cookies;
+  }
+
   // ---------------------------------------------------------------- 搜索 / 详情
 
   /// 输入时的联想词（像搜索引擎的下拉补全）。
@@ -1951,6 +2016,7 @@ class NeteaseApi {
     String host = 'https://interface3.music.163.com',
     bool encryptedResponse = false,
     ClientProfile profile = ClientProfile.pc,
+    bool anonymous = false,
   }) async {
     final header = {
       ...profile.fields(deviceId),
@@ -1958,8 +2024,8 @@ class NeteaseApi {
       'buildver': _buildver(),
       'resolution': '1920x1080',
       'requestId': '${20000000 + _random.nextInt(10000000)}',
-      'MUSIC_U': ?_str(_cookies['MUSIC_U']),
-      '__csrf': ?_str(_cookies['__csrf']),
+      if (!anonymous) 'MUSIC_U': ?_str(_cookies['MUSIC_U']),
+      if (!anonymous) '__csrf': ?_str(_cookies['__csrf']),
     };
     final payload = jsonEncode({
       ...params,
@@ -1967,7 +2033,12 @@ class NeteaseApi {
       'header': jsonEncode(header),
     });
     final url = Uri.parse('$host${apiPath.replaceFirst('/api/', '/eapi/')}');
-    final res = await _post(url, {'params': EapiCrypto.encrypt(apiPath, payload)}, profile);
+    final res = await _post(
+      url,
+      {'params': EapiCrypto.encrypt(apiPath, payload)},
+      profile,
+      anonymous: anonymous,
+    );
     final String body;
     try {
       body = encryptedResponse ? EapiCrypto.decrypt(res.bodyBytes) : utf8.decode(res.bodyBytes);
@@ -1978,12 +2049,17 @@ class NeteaseApi {
   }
 
   /// 以网页端身份发一个 WEAPI 加密请求（带 `csrf_token`）。
-  Future<Map<String, Object?>> _weapi(String apiPath, Map<String, Object?> params) async {
-    final body = jsonEncode({...params, 'csrf_token': _cookies['__csrf'] ?? ''});
+  Future<Map<String, Object?>> _weapi(
+    String apiPath,
+    Map<String, Object?> params, {
+    bool anonymous = false,
+  }) async {
+    final body = jsonEncode({...params, 'csrf_token': anonymous ? '' : (_cookies['__csrf'] ?? '')});
     final res = await _post(
       Uri.parse('https://music.163.com${apiPath.replaceFirst('/api/', '/weapi/')}'),
       WeapiCrypto.encrypt(body, random: _random),
       ClientProfile.web,
+      anonymous: anonymous,
     );
     return _check(_decodeJson(utf8.decode(res.bodyBytes)));
   }

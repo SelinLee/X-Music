@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../api/netease_api.dart';
@@ -9,7 +10,7 @@ import '../state/account_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/miuix_symbols.dart';
 
-/// 登录：扫码、Cookie 两种方式。
+/// 登录：扫码、手机号（验证码 / 密码）、Cookie 三种方式。
 class LoginPage extends StatelessWidget {
   const LoginPage({super.key});
 
@@ -19,18 +20,19 @@ class LoginPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('登录网易云账号'),
           bottom: const TabBar(
             tabs: [
               Tab(text: '扫码'),
+              Tab(text: '手机号'),
               Tab(text: 'Cookie'),
             ],
           ),
         ),
-        body: const TabBarView(children: [_QrLogin(), _CookieLogin()]),
+        body: const TabBarView(children: [_QrLogin(), _PhoneLogin(), _CookieLogin()]),
       ),
     );
   }
@@ -194,6 +196,251 @@ class _QrLoginState extends State<_QrLogin> with AutomaticKeepAliveClientMixin {
             icon: const AppIcon(Icons.refresh_rounded),
             label: const Text('刷新二维码'),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------- 手机号
+
+class _PhoneLogin extends StatefulWidget {
+  const _PhoneLogin();
+
+  @override
+  State<_PhoneLogin> createState() => _PhoneLoginState();
+}
+
+class _PhoneLoginState extends State<_PhoneLogin> with AutomaticKeepAliveClientMixin {
+  final _country = TextEditingController(text: '86');
+  final _phone = TextEditingController();
+  final _captcha = TextEditingController();
+  final _password = TextEditingController();
+
+  bool _usePassword = false;
+  bool _obscure = true;
+  bool _sending = false;
+  bool _submitting = false;
+  int _cooldown = 0;
+  Timer? _timer;
+  String? _error;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _country.dispose();
+    _phone.dispose();
+    _captcha.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  void _startCooldown() {
+    _timer?.cancel();
+    setState(() => _cooldown = 60);
+    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      if (_cooldown <= 1) {
+        t.cancel();
+        setState(() => _cooldown = 0);
+      } else {
+        setState(() => _cooldown--);
+      }
+    });
+  }
+
+  Future<void> _sendCaptcha() async {
+    final phone = _phone.text.trim();
+    if (phone.isEmpty) {
+      setState(() => _error = '请输入手机号');
+      return;
+    }
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    try {
+      await AppScope.of(context).api.sendCaptcha(phone, countryCode: _country.text.trim());
+      if (!mounted) return;
+      AppScope.toast('验证码已发送');
+      _startCooldown();
+    } catch (e) {
+      if (mounted) setState(() => _error = _message(e));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _submit() async {
+    final phone = _phone.text.trim();
+    if (phone.isEmpty) {
+      setState(() => _error = '请输入手机号');
+      return;
+    }
+    if (_usePassword) {
+      if (_password.text.isEmpty) {
+        setState(() => _error = '请输入密码');
+        return;
+      }
+    } else if (_captcha.text.trim().isEmpty) {
+      setState(() => _error = '请输入验证码');
+      return;
+    }
+
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      final cookies = await AppScope.of(context).api.loginCellphone(
+        phone: phone,
+        countryCode: _country.text.trim(),
+        captcha: _usePassword ? null : _captcha.text.trim(),
+        password: _usePassword ? _password.text : null,
+      );
+      if (!mounted) return;
+      await _finish(context, cookies);
+    } catch (e) {
+      if (mounted) setState(() => _error = _message(e));
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final busy = _submitting || AccountScope.of(context).busy;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment<bool>(value: false, label: Text('验证码登录')),
+            ButtonSegment<bool>(value: true, label: Text('密码登录')),
+          ],
+          selected: {_usePassword},
+          onSelectionChanged: busy
+              ? null
+              : (s) => setState(() {
+                  _usePassword = s.first;
+                  _error = null;
+                }),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 84,
+              child: TextField(
+                controller: _country,
+                enabled: !busy,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                  prefixText: '+',
+                  labelText: '区号',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                controller: _phone,
+                enabled: !busy,
+                keyboardType: TextInputType.phone,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(
+                  labelText: '手机号',
+                  hintText: '输入网易云绑定的手机号',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (_usePassword)
+          TextField(
+            controller: _password,
+            enabled: !busy,
+            obscureText: _obscure,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => busy ? null : _submit(),
+            decoration: InputDecoration(
+              labelText: '密码',
+              border: const OutlineInputBorder(),
+              suffixIcon: IconButton(
+                tooltip: _obscure ? '显示密码' : '隐藏密码',
+                onPressed: () => setState(() => _obscure = !_obscure),
+                icon: AppIcon(
+                  _obscure ? Icons.visibility_off_outlined : Icons.lock_outline_rounded,
+                ),
+              ),
+            ),
+          )
+        else
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _captcha,
+                  enabled: !busy,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => busy ? null : _submit(),
+                  decoration: const InputDecoration(
+                    labelText: '短信验证码',
+                    hintText: '4 位数字验证码',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              SizedBox(
+                height: 56,
+                child: OutlinedButton(
+                  onPressed: (busy || _sending || _cooldown > 0) ? null : _sendCaptcha,
+                  child: Text(
+                    _sending
+                        ? '发送中…'
+                        : _cooldown > 0
+                        ? '${_cooldown}s'
+                        : '获取验证码',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        if (_error != null) ...[
+          const SizedBox(height: 10),
+          Text(_error!, style: TextStyle(color: context.colors.negative, fontSize: 13)),
+        ],
+        const SizedBox(height: 16),
+        FilledButton(
+          onPressed: busy ? null : _submit,
+          child: busy
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('登录'),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          '如遇到风控验证无法登录，可切换到「扫码」或「Cookie」方式。',
+          style: TextStyle(color: context.colors.textMuted, fontSize: 12, height: 1.5),
         ),
       ],
     );
