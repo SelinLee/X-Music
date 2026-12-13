@@ -158,6 +158,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                 Expanded(
                   child: PageView(
                     controller: _pages,
+                    // 允许封面柔和阴影自然延伸到下方控制区过渡带，避免在 PageView 底边被硬切出一条横线断层。
+                    clipBehavior: Clip.none,
                     children: [
                       Padding(
                         padding: pad,
@@ -181,6 +183,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                 ] else
                   const SizedBox(height: 6),
                 ClipRect(
+                  clipper: _ControlsClipper(clipBottom: _controlsHidden),
                   child: AnimatedAlign(
                     duration: const Duration(milliseconds: 250),
                     curve: Curves.easeOutCubic,
@@ -217,6 +220,22 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
   }
 }
 
+/// 只在收起动画时按当前高度裁剪底边；封面页展开时四边留足余量，避免把控制卡片的外阴影切成横线断层。
+class _ControlsClipper extends CustomClipper<Rect> {
+  const _ControlsClipper({required this.clipBottom});
+
+  final bool clipBottom;
+
+  @override
+  Rect getClip(Size size) {
+    if (size.height <= 0.5) return Rect.zero;
+    return Rect.fromLTRB(-48, -48, size.width + 48, clipBottom ? size.height : size.height + 48);
+  }
+
+  @override
+  bool shouldReclip(_ControlsClipper oldClipper) => oldClipper.clipBottom != clipBottom;
+}
+
 /// Miuix 双色播放页背景：浅色下在 #F7F7F7 顶部叠一层柔和的封面主色扩散渐变；
 /// 深色下在纯黑顶部透出低饱和封面微光。换歌时平滑过渡。
 class _MiuixPlayerBackdrop extends StatelessWidget {
@@ -237,13 +256,13 @@ class _MiuixPlayerBackdrop extends StatelessWidget {
         color: bg,
         gradient: RadialGradient(
           center: const Alignment(0, -0.78),
-          radius: 1.15,
+          radius: 1.25,
           colors: [
             tint.withValues(alpha: dark ? 0.34 : 0.24),
             tint.withValues(alpha: dark ? 0.14 : 0.09),
-            bg.withValues(alpha: 0),
+            tint.withValues(alpha: 0),
           ],
-          stops: const [0, 0.45, 0.85],
+          stops: const [0, 0.48, 1],
         ),
       ),
       child: child,
@@ -881,7 +900,7 @@ class _CoverPane extends StatelessWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final radius = miuix ? 22.0 : 14.0;
     final shadowAlpha = miuix
-        ? (dark ? (playing ? 0.50 : 0.28) : (playing ? 0.20 : 0.12))
+        ? (dark ? (playing ? 0.50 : 0.28) : (playing ? 0.16 : 0.10))
         : (playing ? 0.45 : 0.25);
 
     return Column(
@@ -889,7 +908,7 @@ class _CoverPane extends StatelessWidget {
         Expanded(
           child: Center(
             child: Padding(
-              padding: miuix ? const EdgeInsets.symmetric(horizontal: 14, vertical: 8) : EdgeInsets.zero,
+              padding: miuix ? const EdgeInsets.fromLTRB(16, 6, 16, 14) : EdgeInsets.zero,
               child: GestureDetector(
                 onTap: onTapCover,
                 onLongPress: song.coverUrl == null
@@ -910,8 +929,8 @@ class _CoverPane extends StatelessWidget {
                               shadows: [
                                 BoxShadow(
                                   color: Colors.black.withValues(alpha: shadowAlpha),
-                                  offset: Offset(0, playing ? 20 : 10),
-                                  blurRadius: playing ? 44 : 22,
+                                  offset: Offset(0, playing ? (dark ? 20 : 14) : 8),
+                                  blurRadius: playing ? (dark ? 44 : 32) : 18,
                                 ),
                               ],
                             )
