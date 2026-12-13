@@ -213,8 +213,8 @@ class AppSettings extends ChangeNotifier {
   UiStyle get uiStyle => UiStyle.byName(_prefs.getString(_kUiStyle));
   set uiStyle(UiStyle v) => _set(() => _prefs.setString(_kUiStyle, v.name));
 
-  /// Miuix 的强调色，默认 Miuix 蓝。和 Material 3 的 [seedColor] 分开保存。
-  Color get miuixAccent => Color(_prefs.getInt(_kMiuixAccent) ?? MiuixTheme.blue.toARGB32());
+  /// Miuix 的强调色，默认樱花粉。和 Material 3 的 [seedColor] 分开保存。
+  Color get miuixAccent => Color(_prefs.getInt(_kMiuixAccent) ?? MiuixTheme.sakura.toARGB32());
   set miuixAccent(Color v) => _set(() => _prefs.setInt(_kMiuixAccent, v.toARGB32()));
 
   /// Miuix 的强调色跟随壁纸（Android 12+），默认关闭。

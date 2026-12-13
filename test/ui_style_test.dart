@@ -28,7 +28,7 @@ void main() {
 
     BuildContext navContext() => tester.element(find.byType(PillNavBar, skipOffstage: false));
     expect(navContext().miuix, isNotNull);
-    expect(Theme.of(navContext()).colorScheme.primary, const Color(0xFF3482FF));
+    expect(Theme.of(navContext()).colorScheme.primary, MiuixTheme.sakura);
 
     await tester.tap(find.byTooltip('更多'));
     await settle(tester);
