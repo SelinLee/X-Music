@@ -63,8 +63,9 @@ jobs:
 
       - name: Build APKs
         run: |
-          flutter build apk --release
-          flutter build apk --release --split-per-abi
+          build_name="${TAG#v}"
+          flutter build apk --release --build-name="$build_name"
+          flutter build apk --release --split-per-abi --build-name="$build_name"
           mkdir dist
           v="${TAG}"
           cp build/app/outputs/flutter-apk/app-release.apk "dist/x-music-$v-universal.apk"
