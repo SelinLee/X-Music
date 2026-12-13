@@ -132,7 +132,7 @@ abstract final class MiuixRadius {
 @immutable
 class MiuixOptions {
   const MiuixOptions({
-    this.accent = MiuixTheme.blue,
+    this.accent = MiuixTheme.sakura,
     this.blurNav = true,
     this.slideTransition = true,
   });
@@ -147,19 +147,22 @@ class MiuixOptions {
   final bool slideTransition;
 }
 
-/// 仿 compose-miuix-ui/miuix 的主题：蓝色主色、浅灰页面底色、白色圆角卡片、大标题、
+/// 仿 compose-miuix-ui/miuix 的主题：樱花粉主色、浅灰页面底色、白色圆角卡片、大标题、
 /// iOS 式的开关和侧滑转场。
 ///
 /// 页面仍然用 Material 组件，这里把它们的颜色和形状调成 Miuix 的样子；
 /// 底栏、顶栏、设置页分组这几处另外按 [MiuixContext.miuix] 换成 Miuix 的布局。
 abstract final class MiuixTheme {
-  /// Miuix 蓝，默认强调色。
+  /// 樱花粉，默认强调色。
+  static const sakura = Color(0xFFF06A9B);
+
+  /// Miuix 蓝。
   static const blue = Color(0xFF3482FF);
 
   /// 主题设置里可选的强调色。
   static const accents = <(String, Color)>[
+    ('樱花粉', sakura),
     ('Miuix 蓝', blue),
-    ('樱花粉', Color(0xFFF06A9B)),
     ('珊瑚红', Color(0xFFE94634)),
     ('琥珀橙', Color(0xFFF08C1A)),
     ('薄荷绿', Color(0xFF2DB46D)),
@@ -172,9 +175,11 @@ abstract final class MiuixTheme {
   static ThemeData dark([MiuixOptions options = const MiuixOptions()]) =>
       _build(Brightness.dark, options);
 
-  /// 换成 [accent] 的配色：主色用它，浅色容器是它和卡片底色的混合。默认蓝色时和 Miuix 原版一致。
-  static ColorScheme scheme(Brightness b, [Color accent = blue]) {
-    final base = _scheme(b);
+  /// 换成 [accent] 的配色：主色用它，浅色容器是它和卡片底色的混合。
+  /// 樱花粉与 Miuix 蓝分别提供针对浅色 / 深色模式手调的配色方案。
+  static ColorScheme scheme(Brightness b, [Color accent = sakura]) {
+    if (accent == sakura) return _sakuraScheme(b);
+    final base = _blueScheme(b);
     if (accent == blue) return base;
     final light = b == Brightness.light;
     Color mix(Color bg, double a) => Color.alphaBlend(accent.withValues(alpha: a), bg);
@@ -195,7 +200,39 @@ abstract final class MiuixTheme {
     );
   }
 
-  static ColorScheme _scheme(Brightness b) => b == Brightness.light
+  static ColorScheme _sakuraScheme(Brightness b) => b == Brightness.light
+      ? _blueScheme(b).copyWith(
+          primary: sakura,
+          onPrimary: Colors.white,
+          primaryContainer: const Color(0xFFFDECF2),
+          onPrimaryContainer: const Color(0xFFB83B6C),
+          primaryFixed: const Color(0xFFFAD6E3),
+          primaryFixedDim: const Color(0xFFF6B6CD),
+          secondary: sakura,
+          onSecondary: Colors.white,
+          tertiary: const Color(0xFFF48FB1),
+          onTertiary: Colors.white,
+          tertiaryContainer: const Color(0xFFFDECF2),
+          onTertiaryContainer: const Color(0xFFD64E82),
+          inversePrimary: const Color(0xFFF8BBD0),
+        )
+      : _blueScheme(b).copyWith(
+          primary: const Color(0xFFF27BA6),
+          onPrimary: Colors.white,
+          primaryContainer: const Color(0xFF462634),
+          onPrimaryContainer: const Color(0xFFFFB5CF),
+          primaryFixed: const Color(0xFFF8BBD0),
+          primaryFixedDim: const Color(0xFFF48FB1),
+          secondary: const Color(0xFFF27BA6),
+          onSecondary: Colors.white,
+          tertiary: const Color(0xFFF48FB1),
+          onTertiary: Colors.white,
+          tertiaryContainer: const Color(0xFF462634),
+          onTertiaryContainer: const Color(0xFFFF9EBF),
+          inversePrimary: const Color(0xFFC94B7C),
+        );
+
+  static ColorScheme _blueScheme(Brightness b) => b == Brightness.light
       ? const ColorScheme(
           brightness: Brightness.light,
           primary: Color(0xFF3482FF),
@@ -478,7 +515,7 @@ abstract final class MiuixTheme {
           ),
         ),
       ),
-      // 主按钮：蓝底白字；次按钮（TextButton 以外的灰底按钮）用 secondaryContainer。
+      // 主按钮：主色底白字；次按钮（TextButton 以外的灰底按钮）用 secondaryContainer。
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           minimumSize: const Size(64, 44),
@@ -539,9 +576,10 @@ abstract final class MiuixTheme {
           final on = states.contains(WidgetState.selected);
           if (states.contains(WidgetState.disabled)) {
             return on
-                ? (brightness == Brightness.light
-                      ? const Color(0xFFC2D9FF)
-                      : const Color(0xFF253E64))
+                ? Color.alphaBlend(
+                    s.primary.withValues(alpha: brightness == Brightness.light ? 0.32 : 0.35),
+                    m.card,
+                  )
                 : (brightness == Brightness.light
                       ? const Color(0xFFF0F0F0)
                       : const Color(0xFF3F3F3F));
