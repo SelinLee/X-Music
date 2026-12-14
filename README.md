@@ -16,6 +16,10 @@
   <img src="https://img.shields.io/badge/Flutter-3.47+-02569B?style=flat-square&logo=flutter&logoColor=white" alt="Flutter">
 </p>
 
+<p align="center">
+  <strong>简体中文</strong> · <a href="README.en.md">English</a>
+</p>
+
 > 小项目，欢迎在 [Issues](https://github.com/hoadl114514/X-Music/issues) 反馈问题或建议。  
 > Releases 提供正式签名的 Android APK；iOS 暂不提供安装包，需自行使用 Xcode 构建。  
 > 本项目为第三方客户端，与网易云音乐官方无关。
