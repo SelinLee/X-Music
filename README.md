@@ -22,7 +22,7 @@
 
 > 小项目，欢迎在 [Issues](https://github.com/hoadl114514/X-Music/issues) 反馈问题或建议。  
 > Releases 提供正式签名的 Android APK；iOS 暂不提供安装包，需自行使用 Xcode 构建。  
-> 本项目为第三方客户端，与网易云音乐官方无关。
+> 本项目为第三方客户端，与网易云音乐官方无关。本项目仅供学习参考。
 
 ---
 
