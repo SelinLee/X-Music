@@ -89,14 +89,26 @@ class _SeekBarState extends State<SeekBar> {
           Row(
             children: [
               Expanded(
-                child: Align(alignment: Alignment.centerLeft, child: elapsed),
+                child: FittedBox(
+                  alignment: Alignment.centerLeft,
+                  fit: BoxFit.scaleDown,
+                  child: elapsed,
+                ),
               ),
-              Flexible(
+              // 中间占满分配的宽度，胶囊数量变化时两侧的时间也始终贴齐轨道。
+              Expanded(
                 flex: 3,
-                child: FittedBox(fit: BoxFit.scaleDown, child: widget.center!),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: FittedBox(fit: BoxFit.scaleDown, child: widget.center!),
+                ),
               ),
               Expanded(
-                child: Align(alignment: Alignment.centerRight, child: remaining),
+                child: FittedBox(
+                  alignment: Alignment.centerRight,
+                  fit: BoxFit.scaleDown,
+                  child: remaining,
+                ),
               ),
             ],
           )
