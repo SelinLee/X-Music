@@ -109,6 +109,52 @@ List<int> _boundaries(List<double> curve) {
   return cuts..sort();
 }
 
+// 按秒汇总已融合的 Mel、倒谱和音级向量。沿自相似矩阵的每条
+// 非局部对角线滑动，找连续相似的 6 秒乐句，只保留一条对角线。
+List<double> _recurrence(List<_Frame> frames) {
+  final n = frames.length ~/ 4;
+  final seconds = List.generate(n, (i) {
+    final f = Float64List(_dimensions);
+    for (var j = 0; j < 4; j++) {
+      final frame = frames[i * 4 + j];
+      for (var k = 0; k < f.length; k++) {
+        f[k] += frame[k];
+      }
+    }
+    final norm = max(1e-6, sqrt(_dot(f, f)));
+    for (var k = 0; k < f.length; k++) {
+      f[k] /= norm;
+    }
+    return f;
+  });
+  final matches = List.filled(n, 0.0);
+  final diagonal = Float64List(n);
+  for (var gap = 16; gap <= n - 6; gap++) {
+    var sum = 0.0;
+    for (var i = 0; i + gap < n; i++) {
+      diagonal[i] = _dot(seconds[i], seconds[i + gap]);
+      sum += diagonal[i];
+      if (i >= 6) sum -= diagonal[i - 6];
+      if (i < 5 || sum < 3.6) continue;
+      for (var j = i - 5; j <= i; j++) {
+        matches[j] = max(matches[j], sum / 6);
+        matches[j + gap] = max(matches[j + gap], sum / 6);
+      }
+    }
+  }
+  return matches;
+}
+
+// 长距离重复给出结构锚点，优先采用附近的精细声学边界。
+void _addAnchors(List<int> cuts, List<double> matches) {
+  for (var i = 1; i < matches.length; i++) {
+    if ((matches[i] > 0) == (matches[i - 1] > 0)) continue;
+    final t = i * 4;
+    if (cuts.every((cut) => (cut - t).abs() >= 24)) cuts.add(t);
+  }
+  cuts.sort();
+}
+
 // 段内相隔 4～16 秒的乐句是否重复，至少比较四秒。
 double _repetition(List<_Frame> frames, int a, int b) {
   var best = 0.0;
@@ -120,6 +166,40 @@ double _repetition(List<_Frame> frames, int a, int b) {
     best = max(best, sum / (b - a - lag));
   }
   return best;
+}
+
+// 用半音谱重心的持续下移微调独立段落的收尾。共享边界不单独移动。
+int _release(Float32List data, int end) {
+  if (end < 16 || end + 16 > data.length ~/ featureStride) return end;
+  final centers = Float64List(32);
+  for (var i = 0; i < centers.length; i++) {
+    final offset = (end - 16 + i) * featureStride;
+    var weight = 0.0;
+    for (var k = 0; k < 60; k++) {
+      final x = data[offset + 1 + k];
+      centers[i] += k * x;
+      weight += x;
+    }
+    if (weight < 1e-6) return end;
+    centers[i] /= weight;
+  }
+  double drop(int t) {
+    var delta = 0.0;
+    for (var i = 0; i < 12; i++) {
+      delta += centers[t - 12 + i] - centers[t + i];
+    }
+    return delta / 12;
+  }
+  var best = max(4.0, drop(16) + 1);
+  var result = end;
+  for (var t = 12; t <= 20; t++) {
+    final value = drop(t);
+    if (value > best) {
+      best = value;
+      result = end + t - 16;
+    }
+  }
+  return result;
 }
 
 List<Highlight> analyzeStructure(Float32List data) {
@@ -145,6 +225,8 @@ List<Highlight> analyzeStructure(Float32List data) {
   _normalize(frames);
   final curve = _novelty(frames);
   final cuts = _boundaries(curve);
+  final matches = _recurrence(frames);
+  _addAnchors(cuts, matches);
   if (cuts.length == 2) return const [];
   final ranked = <({Highlight range, double score})>[];
   for (var i = 1; i < cuts.length; i++) {
@@ -154,10 +236,12 @@ List<Highlight> analyzeStructure(Float32List data) {
     final level = db.getRange(a, b).reduce((x, y) => x + y) / length;
     if (level < -60) continue;
     final change = motion.getRange(a + 1, b).reduce((x, y) => x + y) / (length - 1);
+    final global = matches.getRange(a ~/ 4, b ~/ 4).reduce((x, y) => x + y) / (b ~/ 4 - a ~/ 4);
+    final repetition = max(global, _unit(_repetition(frames, a, b) / 0.4));
     // 启发式排序，能量只作辅助。允许相邻的器乐段和人声段同时入选。
     final score = 0.25 * _unit((change - 0.10) / 0.10) +
-        0.20 * _unit(curve[a] / 0.55) +
-        0.20 * _unit(_repetition(frames, a, b) / 0.4) +
+        0.20 * max(a == 0 ? 0.0 : global, _unit(curve[a] / 0.55)) +
+        0.20 * repetition +
         0.20 * _unit(length / 72) +
         0.15 * _unit((level - sorted[n ~/ 2] + 6) / 8);
     if (score >= 0.60) {
@@ -166,6 +250,15 @@ List<Highlight> analyzeStructure(Float32List data) {
   }
   ranked.sort((a, b) => b.score.compareTo(a.score));
   final limit = min(4, (n / 200).ceil());
-  return ranked.take(limit).map((r) => r.range).toList()
+  final selected = ranked.take(limit).map((r) => r.range).toList()
     ..sort((a, b) => a.start.compareTo(b.start));
+  for (var i = 0; i < selected.length; i++) {
+    final h = selected[i];
+    if (i + 1 < selected.length && h.end == selected[i + 1].start) continue;
+    final end = _release(data, h.end ~/ 250) * 250;
+    if (end - h.start >= 6000) {
+      selected[i] = (start: h.start, end: end, source: h.source);
+    }
+  }
+  return selected;
 }

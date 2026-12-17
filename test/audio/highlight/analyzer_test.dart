@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:netease_client/audio/highlight/alignment.dart';
 import 'package:netease_client/audio/highlight/analyzer.dart';
 import 'package:netease_client/audio/highlight/highlight_service.dart';
 import 'package:netease_client/audio/highlight/structure.dart';
@@ -79,6 +80,35 @@ void main() {
     expect(ranges.first.start, closeTo(20000, 500));
     expect(ranges.first.end, ranges.last.start);
     expect(ranges.last.end, closeTo(60000, 500));
+  });
+
+  test('repeated pickup retains the second ending and aligns a shared boundary', () {
+    const audio = [
+      (start: 1000, end: 19800, source: Evidence.audio),
+      (start: 19800, end: 36000, source: Evidence.audio),
+      (start: 40000, end: 52000, source: Evidence.audio),
+    ];
+    final input = lyrics([
+      line(20, 'first phrase'), line(23, 'second phrase'), line(26, 'first ending'),
+      line(30, 'First phrase!'), line(33, 'second phrase'), line(36, 'other ending'),
+    ]);
+    final aligned = alignHighlights(audio, input);
+    expect(aligned.first.end, 20000);
+    expect(aligned[1].start, 20000);
+    expect(aligned[1].end, 40000);
+    expect(alignHighlights(audio, Lyrics.empty), audio);
+    expect(audio[1].end, 36000);
+  });
+
+  test('shift from short pickups to sustained lines can refine a long segment', () {
+    const audio = [(start: 12000, end: 35000, source: Evidence.audio)];
+    final input = lyrics([
+      for (final t in [12, 14, 16]) line(t, '短句'),
+      for (final t in [18, 22, 26, 30]) line(t, '这是一句长句'),
+    ]);
+    expect(alignHighlights(audio, input).single.start, 18000);
+    final steady = lyrics([for (var t = 12; t <= 30; t += 2) line(t, '短句')]);
+    expect(alignHighlights(audio, steady), audio);
   });
 
   test('trial intersection uses clip coordinates', () {

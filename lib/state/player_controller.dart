@@ -9,6 +9,7 @@ import '../audio/audio_cache.dart';
 import '../audio/audio_engine.dart';
 import '../audio/audio_output.dart';
 import '../audio/flac_probe.dart';
+import '../audio/highlight/alignment.dart';
 import '../audio/highlight/analyzer.dart';
 import '../audio/highlight/highlight_service.dart';
 import '../data/models.dart';
@@ -299,7 +300,7 @@ class PlayerController extends ChangeNotifier {
 
   void _combine() {
     final tagged = _structure.isNotEmpty && _structure.first.source == Evidence.chorus;
-    _ranges = tagged || _sound.isEmpty ? _structure : _sound;
+    _ranges = tagged || _sound.isEmpty ? _structure : alignHighlights(_sound, _lyrics);
   }
 
   ({File file, int? size})? _completeAudio;
