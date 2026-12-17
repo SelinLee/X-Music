@@ -213,6 +213,28 @@ class AppSettings extends ChangeNotifier {
   UiStyle get uiStyle => UiStyle.byName(_prefs.getString(_kUiStyle));
   set uiStyle(UiStyle v) => _set(() => _prefs.setString(_kUiStyle, v.name));
 
+  bool get showHighlights => _prefs.getBool('show_highlights') ?? true;
+  set showHighlights(bool v) => _set(() => _prefs.setBool('show_highlights', v));
+
+  bool get highlightLyrics => _prefs.getBool('highlight_lyrics') ?? true;
+  set highlightLyrics(bool v) => _set(() => _prefs.setBool('highlight_lyrics', v));
+
+  bool get highlightPill => _prefs.getBool('highlight_pill') ?? false;
+  set highlightPill(bool v) => _set(() => _prefs.setBool('highlight_pill', v));
+
+  static const highlightGold = Color(0xFFFFD700);
+  static const _followCover = -1;
+
+  /// 未设置时使用金色。显式选择跟随封面时保存独立标记。
+  Color? get highlightColor {
+    final value = _prefs.getInt('highlight_color');
+    if (value == null) return highlightGold;
+    return value == _followCover ? null : Color(value);
+  }
+
+  set highlightColor(Color? v) =>
+      _set(() => _prefs.setInt('highlight_color', v?.toARGB32() ?? _followCover));
+
   /// Miuix 的强调色，默认樱花粉。和 Material 3 的 [seedColor] 分开保存。
   Color get miuixAccent => Color(_prefs.getInt(_kMiuixAccent) ?? MiuixTheme.sakura.toARGB32());
   set miuixAccent(Color v) => _set(() => _prefs.setInt(_kMiuixAccent, v.toARGB32()));

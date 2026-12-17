@@ -12,9 +12,12 @@ import '../data/format.dart';
 import '../data/models.dart';
 import '../state/account_controller.dart';
 import '../state/player_controller.dart';
+import '../state/settings.dart';
 import '../theme/app_theme.dart';
 import '../theme/miuix_theme.dart';
 import '../widgets/app_dialog.dart';
+import '../widgets/custom_color.dart';
+import '../theme/highlight_color.dart';
 import '../widgets/share.dart';
 import 'export_page.dart';
 import 'login_page.dart';
@@ -163,6 +166,37 @@ class SettingsPage extends StatelessWidget {
               ),
             ],
           ),
+          _Section(
+            title: '高潮显示',
+            children: [
+              SwitchListTile(
+                secondary: const AppIcon(Icons.equalizer_rounded),
+                title: const Text('高潮段落显示'),
+                subtitle: const Text('优先显示 AMLL 高潮标注，没有标注时分析本地音频和重复歌词'),
+                value: settings.showHighlights,
+                onChanged: (v) => settings.showHighlights = v,
+              ),
+              SwitchListTile(
+                secondary: const AppIcon(Icons.title_rounded),
+                title: const Text('歌词高潮变色'),
+                subtitle: const Text('歌词页中的高潮段落同步使用高潮颜色高亮显示'),
+                value: settings.highlightLyrics,
+                onChanged: settings.showHighlights ? (v) => settings.highlightLyrics = v : null,
+              ),
+              SwitchListTile(
+                secondary: const AppIcon(Icons.open_in_new_rounded),
+                title: const Text('高潮胶囊'),
+                subtitle: const Text('在播放页音质标签旁显示高潮状态与一键跳转胶囊'),
+                value: settings.highlightPill,
+                onChanged: settings.showHighlights ? (v) => settings.highlightPill = v : null,
+              ),
+              ListTile(
+                leading: const AppIcon(Icons.palette_outlined),
+                title: const Text('高潮颜色'),
+                subtitle: _HighlightSwatches(),
+              ),
+            ],
+          ),
           if (AppScope.of(context).listenCache case final cache?)
             _Section(title: '缓存', children: [_AudioCacheTiles(cache)]),
           _Section(
@@ -277,6 +311,13 @@ class ThemeSettingsPage extends StatelessWidget {
                         onTap: () => settings.miuixAccent = color,
                         ring: ring,
                       ),
+                    CustomColorButton(
+                      initial: settings.miuixAccent,
+                      selected: !miuixDynamic &&
+                          !MiuixTheme.accents.any((entry) => entry.$2 == settings.miuixAccent),
+                      enabled: !miuixDynamic,
+                      onSelected: (color) => settings.miuixAccent = color,
+                    ),
                   ]),
                 ),
                 SwitchListTile(
@@ -327,6 +368,13 @@ class ThemeSettingsPage extends StatelessWidget {
                         onTap: () => settings.seedColor = color,
                         ring: ring,
                       ),
+                    CustomColorButton(
+                      initial: settings.seedColor,
+                      selected: !md3Dynamic &&
+                          !AppTheme.seeds.any((entry) => entry.$2 == settings.seedColor),
+                      enabled: !md3Dynamic,
+                      onSelected: (color) => settings.seedColor = color,
+                    ),
                   ]),
                 ),
               ],
@@ -337,9 +385,60 @@ class ThemeSettingsPage extends StatelessWidget {
   }
 }
 
+class _HighlightSwatches extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final settings = AppScope.of(context).settings;
+    final selected = settings.highlightColor;
+    final palette = PlayerScope.of(context).palette;
+    final cover = coverHighlight(context, palette);
+    final ring = Theme.of(context).colorScheme.onSurface;
+    const colors = [('金色', AppSettings.highlightGold), ...MiuixTheme.accents];
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 6),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 12,
+        children: [
+          _AccentDot(
+            name: '跟随歌曲封面',
+            color: cover,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: palette.length > 1 ? palette : [cover, palette.firstOrNull ?? ring],
+            ),
+            selected: selected == null,
+            enabled: true,
+            onTap: () => settings.highlightColor = null,
+            ring: ring,
+          ),
+          for (final i in [0, 4, 3, 7, 6, 5, 2, 1])
+            _AccentDot(
+              name: colors[i].$1,
+              color: colors[i].$2,
+              selected: selected == colors[i].$2,
+              enabled: true,
+              onTap: () => settings.highlightColor = colors[i].$2,
+              ring: ring,
+            ),
+          CustomColorButton(
+            initial: selected ?? cover,
+            selected: selected != null && !colors.any((entry) => entry.$2 == selected),
+            onSelected: (color) => settings.highlightColor = color,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Miuix 强调色的圆点：纯色，选中时外圈描边、中间一个对勾。
 class _AccentDot extends StatelessWidget {
+  final Gradient? gradient;
+
   const _AccentDot({
+    this.gradient,
     required this.name,
     required this.color,
     required this.selected,
@@ -377,7 +476,7 @@ class _AccentDot extends StatelessWidget {
                 border: Border.all(color: selected ? ring : Colors.transparent, width: 2),
               ),
               child: DecoratedBox(
-                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                decoration: BoxDecoration(color: color, gradient: gradient, shape: BoxShape.circle),
                 child: selected
                     ? const AppIcon(Icons.check_rounded, color: Colors.white, size: 20)
                     : null,

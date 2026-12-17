@@ -90,6 +90,66 @@ class AccountController extends ChangeNotifier {
 
   bool isLiked(String songId) => _liked.contains(songId);
 
+  // 播放页按需建索引，切歌复用。喜欢列表单独维护，订阅的普通歌单不计入。
+  final _members = <String, Set<String>>{};
+  final _indexed = <String>{};
+  int _session = 0;
+  Future<void>? _indexing;
+
+  bool inPlaylist(String playlistId, String songId) =>
+      _members[playlistId]?.contains(songId) ?? false;
+
+  bool isSaved(String songId) => isLoggedIn &&
+      (isLiked(songId) || addablePlaylists.any((p) => inPlaylist(p.id, songId)));
+
+  void _resetIndex() {
+    _session++;
+    _indexing = null;
+    _indexed.clear();
+    _members.clear();
+  }
+
+  Future<void> loadSavedSongs() {
+    if (!isLoggedIn) return Future.value();
+    final session = _session;
+    return _indexing ??= _loadSavedSongs(session).whenComplete(() {
+      if (session == _session) _indexing = null;
+    });
+  }
+
+  Future<void> _loadSavedSongs(int session) async {
+    final attempted = <String>{};
+    while (session == _session) {
+      final next = addablePlaylists.where((p) =>
+          !_indexed.contains(p.id) && !attempted.contains(p.id)).firstOrNull;
+      if (next == null) return;
+      final id = next.id;
+      attempted.add(id);
+      final previous = _members[id];
+      try {
+        final result = await _api.playlistTrackIds(id);
+        if (session != _session) return;
+        if (!identical(previous, _members[id])) {
+          // 请求期间发生了本地增删，重新取一次，避免旧响应覆盖最新操作。
+          attempted.remove(id);
+          continue;
+        }
+        if (_find(id) == null) continue;
+        _members[id] = result.ids.toSet();
+        _indexed.add(id);
+        super.notifyListeners();
+      } catch (_) {
+        // 无权限或离线时保留已有结果，不影响其他歌单和播放。
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _resetIndex();
+    super.dispose();
+  }
+
   /// 自己创建的歌单（不含「我喜欢的音乐」），用于「收藏到歌单」。
   List<Playlist> get ownPlaylists => [
     for (final p in _playlists)
@@ -126,9 +186,12 @@ class AccountController extends ChangeNotifier {
   /// 把歌加到自己的歌单，成功后刷新歌曲数。
   Future<void> addToPlaylist(Playlist playlist, Song song) async {
     if (!isLoggedIn) throw const ApiException('登录后才能收藏到歌单', code: 301);
+    final session = _session;
     await _api.addToPlaylist(playlist.id, [song.id]);
-    _playlists = await _api.userPlaylists(_profile!.userId);
+    if (session != _session) return;
+    _members[playlist.id] = {...?_members[playlist.id], song.id};
     notifyListeners();
+    await _reloadPlaylists().catchError((Object _) {});
   }
 
   /// 新建歌单，成功后刷新歌单列表并返回新歌单（找不到时为 null）。
@@ -164,6 +227,8 @@ class AccountController extends ChangeNotifier {
   Future<void> deletePlaylist(Playlist playlist) async {
     if (!isLoggedIn) throw const ApiException('登录后才能删除歌单', code: 301);
     await _api.deletePlaylist(playlist.id);
+    _members.remove(playlist.id);
+    _indexed.remove(playlist.id);
     _playlists = [
       for (final p in _playlists)
         if (p.id != playlist.id) p,
@@ -192,11 +257,16 @@ class AccountController extends ChangeNotifier {
   Future<void> removeFromPlaylist(Playlist playlist, List<Song> songs) async {
     if (!isLoggedIn) throw const ApiException('登录后才能编辑歌单', code: 301);
     if (songs.isEmpty) return;
+    final session = _session;
     await _api.removeFromPlaylist(playlist.id, [for (final s in songs) s.id]);
+    if (session != _session) return;
     if (playlist.isLikedList) {
       _liked.removeAll([for (final s in songs) s.id]);
-      notifyListeners();
+    } else {
+      _members[playlist.id] = <String>{...?_members[playlist.id]}
+        ..removeAll(songs.map((s) => s.id));
     }
+    notifyListeners();
     await _reloadPlaylists().catchError((Object _) {});
   }
 
@@ -264,6 +334,7 @@ class AccountController extends ChangeNotifier {
   }
 
   void _clearLogin() {
+    _resetIndex();
     _api.cookies = const {};
     _settings.cookie = '';
     _profile = null;
@@ -285,11 +356,17 @@ class AccountController extends ChangeNotifier {
           _clearLogin();
           return;
         }
+        _resetIndex();
         _profile = null;
         _playlists = const [];
         _liked = {};
         notifyListeners();
         return;
+      }
+      if (_profile?.userId != p.userId) {
+        _resetIndex();
+        _playlists = const [];
+        _liked = {};
       }
       _profile = p;
       notifyListeners();
@@ -297,6 +374,7 @@ class AccountController extends ChangeNotifier {
       final liked = _api.likedSongIds(p.userId).catchError((Object _) => <String>{});
       _playlists = await _api.userPlaylists(p.userId);
       _liked = await liked;
+      _indexed.clear();
       notifyListeners();
     } on ApiException catch (e) {
       if (!e.needsLogin || profile != null) rethrow;

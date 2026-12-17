@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../audio/highlight/analyzer.dart';
 import '../../data/format.dart';
 import '../../state/player_controller.dart';
 import '../../theme/miuix_theme.dart';
+import '../../theme/highlight_color.dart';
 import '../../widgets/miuix_widgets.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/miuix_symbols.dart';
@@ -46,6 +48,7 @@ class _SeekBarState extends State<SeekBar> {
     final thumbColor = m != null ? scheme.primary : Colors.white;
     final overlayColor = m != null ? scheme.primary.withValues(alpha: 0.14) : Colors.white12;
 
+    final ranges = player.highlights;
     final elapsed = Text(formatDuration(total * value), style: timeStyle);
     final remaining = Text('-${formatDuration(total * (1 - value))}', style: timeStyle);
 
@@ -56,7 +59,10 @@ class _SeekBarState extends State<SeekBar> {
             trackHeight: trackHeight,
             activeTrackColor: activeTrack,
             inactiveTrackColor: inactiveTrack,
-            trackShape: const RoundedRectSliderTrackShape(),
+            trackShape: ranges.isEmpty
+                ? const RoundedRectSliderTrackShape()
+                : _HighlightTrack(ranges, total.inMilliseconds,
+                    player.highlightColor ?? coverHighlight(context, player.palette)),
             thumbColor: thumbColor,
             overlayColor: overlayColor,
             thumbShape: RoundSliderThumbShape(
@@ -83,11 +89,26 @@ class _SeekBarState extends State<SeekBar> {
           Row(
             children: [
               Expanded(
-                child: Align(alignment: Alignment.centerLeft, child: elapsed),
+                child: FittedBox(
+                  alignment: Alignment.centerLeft,
+                  fit: BoxFit.scaleDown,
+                  child: elapsed,
+                ),
               ),
-              widget.center!,
+              // 中间占满分配的宽度，胶囊数量变化时两侧的时间也始终贴齐轨道。
               Expanded(
-                child: Align(alignment: Alignment.centerRight, child: remaining),
+                flex: 3,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: FittedBox(fit: BoxFit.scaleDown, child: widget.center!),
+                ),
+              ),
+              Expanded(
+                child: FittedBox(
+                  alignment: Alignment.centerRight,
+                  fit: BoxFit.scaleDown,
+                  child: remaining,
+                ),
               ),
             ],
           )
@@ -98,6 +119,46 @@ class _SeekBarState extends State<SeekBar> {
           ),
       ],
     );
+  }
+}
+
+class _HighlightTrack extends RoundedRectSliderTrackShape {
+  const _HighlightTrack(this.ranges, this.duration, this.color);
+
+  final List<Highlight> ranges;
+  final int duration;
+  final Color color;
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset offset, {
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required Animation<double> enableAnimation,
+    required TextDirection textDirection,
+    required Offset thumbCenter,
+    Offset? secondaryOffset,
+    bool isDiscrete = false,
+    bool isEnabled = false,
+    double additionalActiveTrackHeight = 2,
+  }) {
+    super.paint(context, offset, parentBox: parentBox, sliderTheme: sliderTheme,
+        enableAnimation: enableAnimation, textDirection: textDirection, thumbCenter: thumbCenter,
+        secondaryOffset: secondaryOffset, isDiscrete: isDiscrete, isEnabled: isEnabled,
+        additionalActiveTrackHeight: additionalActiveTrackHeight);
+    final rect = getPreferredRect(parentBox: parentBox, offset: offset, sliderTheme: sliderTheme,
+        isEnabled: isEnabled, isDiscrete: isDiscrete);
+    double x(int ms) => textDirection == TextDirection.ltr
+        ? rect.left + rect.width * ms / duration
+        : rect.right - rect.width * ms / duration;
+    final paint = Paint();
+    for (final h in ranges) {
+      paint.color = color;
+      paint.strokeWidth = h.source == Evidence.chorus ? 4 : 3;
+      final y = rect.top - 3;
+      context.canvas.drawLine(Offset(x(h.start), y), Offset(x(h.end), y), paint);
+    }
   }
 }
 

@@ -73,6 +73,9 @@ class CacheSlot {
       _cache._forget(partName);
       _cache._record(base, total);
       await _cache.prune();
+      if (!_cache._completed.isClosed && _cache._entries.containsKey(base)) {
+        _cache._completed.add((slot: this, size: total));
+      }
     } catch (_) {
       // 改名失败（例如刚被清空）就算了，下次重新下载。
       _cache._forget(partName);
@@ -92,6 +95,16 @@ class CacheSlot {
 /// 总大小超过 [limit] 时，从最久没播放的开始删。正在放的那首不删。
 /// 取不到目录（网页版、测试）时什么都不做。
 class AudioCache extends ChangeNotifier {
+  final _completed = StreamController<({CacheSlot slot, int size})?>.broadcast();
+  // null 表示清空缓存。
+  Stream<({CacheSlot slot, int size})?> get completions => _completed.stream;
+
+  @override
+  void dispose() {
+    _completed.close();
+    super.dispose();
+  }
+
   AudioCache({required Future<Directory?> directory, required this._limit})
     : _dirFuture = directory;
 
@@ -222,6 +235,7 @@ class AudioCache extends ChangeNotifier {
 
   /// 清空全部缓存。
   Future<void> clear() async {
+    if (!_completed.isClosed) _completed.add(null);
     if (!await _ready()) return;
     for (final name in _entries.keys.toList()) {
       await _delete(name);

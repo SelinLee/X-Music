@@ -8,6 +8,7 @@ import '../../app/app.dart';
 import '../../data/models.dart';
 import '../../state/player_controller.dart';
 import '../../theme/miuix_theme.dart';
+import '../../theme/highlight_color.dart';
 import 'karaoke_text.dart';
 import 'lyrics_copy.dart';
 
@@ -153,7 +154,10 @@ class _LyricsViewState extends State<LyricsView> with TickerProviderStateMixin {
 
     final m = context.miuix;
     final scheme = Theme.of(context).colorScheme;
-    final dotColor = m != null ? scheme.primary : Colors.white;
+    final highlight = player.highlightCurrentLyrics
+        ? player.highlightColor ?? coverHighlight(context, player.palette)
+        : null;
+    final dotColor = highlight ?? (m != null ? scheme.primary : Colors.white);
 
     if (lines.isEmpty) {
       return Center(
@@ -198,6 +202,7 @@ class _LyricsViewState extends State<LyricsView> with TickerProviderStateMixin {
               for (final (i, line) in lines.indexed) ...[
                 _LyricLine(
                   key: _keys[i],
+                  highlight: highlight,
                   line: line,
                   // 间奏时上一句已经唱完，变暗，把焦点让给间奏点。
                   state:
@@ -281,7 +286,10 @@ const _dim = Color(0x61FFFFFF);
 const _sung = Colors.white;
 
 class _LyricLine extends StatelessWidget {
+  final Color? highlight;
+
   const _LyricLine({
+    required this.highlight,
     super.key,
     required this.line,
     required this.state,
@@ -321,14 +329,14 @@ class _LyricLine extends StatelessWidget {
     final m = context.miuix;
     final scheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final sung = m != null ? scheme.primary : _sung;
+    final sung = highlight ?? (m != null ? scheme.primary : _sung);
     final dim = m != null ? scheme.onSurface.withValues(alpha: dark ? 0.36 : 0.34) : _dim;
     final subActive = m != null ? scheme.onSurface.withValues(alpha: 0.78) : _sung.withValues(alpha: 0.8);
     // 距离淡出直接乘进文字颜色，不建离屏层；用补间让切行时平滑过渡。
     return TweenAnimationBuilder<double>(
       tween: Tween(end: fade),
       duration: const Duration(milliseconds: 450),
-      builder: (context, f, _) => _build(f, sung: sung, dim: dim, subActive: subActive),
+      builder: (context, f, _) => _build(f, sung: sung, dim: dim, subActive: highlight ?? subActive),
     );
   }
 

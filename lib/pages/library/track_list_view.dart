@@ -109,6 +109,7 @@ class _TrackListViewState extends State<TrackListView> {
   void didUpdateWidget(TrackListView old) {
     super.didUpdateWidget(old);
     if (old.reloadKey != widget.reloadKey) {
+      _selected = null;
       _tracks = null;
       _start();
     }
@@ -215,8 +216,12 @@ class _TrackListViewState extends State<TrackListView> {
 
   @override
   Widget build(BuildContext context) {
-    return Builder(
-      builder: (context) {
+    return PopScope<Object?>(
+      canPop: _selected == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _selected != null) setState(() => _selected = null);
+      },
+      child: Builder(builder: (context) {
         final tracks = _tracks ?? const <Song>[];
         final loaded = _tracks != null;
         final error = _error;
@@ -329,7 +334,7 @@ class _TrackListViewState extends State<TrackListView> {
             ],
           ),
         );
-      },
+      }),
     );
   }
 }
