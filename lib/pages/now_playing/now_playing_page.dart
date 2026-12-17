@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../app/orientation.dart';
 import '../../data/models.dart';
+import '../../state/account_controller.dart';
 import '../../state/player_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/miuix_theme.dart';
@@ -92,6 +95,12 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       final hidden = (_pages.page ?? _coverPage.toDouble()).round() != _coverPage;
       if (hidden != _controlsHidden) setState(() => _controlsHidden = hidden);
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    unawaited(AccountScope.of(context).loadSavedSongs());
   }
 
   void _goTo(int page) => _pages.animateToPage(
@@ -1109,6 +1118,7 @@ class _TitleRow extends StatelessWidget {
     final miuix = m != null;
     final scheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final saved = large && AccountScope.of(context).isSaved(song.id);
     final titleColor = miuix ? scheme.onSurface : Colors.white;
     final artistColor = miuix ? m.summary : Colors.white60;
     final iconColor = miuix ? scheme.onSurface : Colors.white;
@@ -1152,13 +1162,13 @@ class _TitleRow extends StatelessWidget {
             ),
           ),
         ),
-        // 封面页：类 Spotify 的圆圈加号（点开选择收藏到「我喜欢的音乐」或其他歌单）。
+        // 已收藏时仍可点开面板，继续添加到其他歌单。
         // 百科页和歌词页没有下面的播放控制，换成上一首、播放、下一首。
         if (large) ...[
           RoundIconButton(
-            icon: Icons.add_circle_outline_rounded,
-            tooltip: '收藏到歌单',
-            color: iconColor,
+            icon: saved ? Icons.check_circle_rounded : Icons.add_circle_outline_rounded,
+            tooltip: saved ? '已收藏，管理歌单' : '收藏到歌单',
+            color: saved ? scheme.primary : iconColor,
             filled: miuix,
             background: miuix ? subtleBg : null,
             size: compact ? 40 : (miuix ? 46 : 42),

@@ -10,16 +10,17 @@ void main() {
   test('theme colors and highlight options persist separately', () async {
     final settings = await testSettings();
     expect(settings.highlightColor, isNull);
-    expect(settings.showHighlights && settings.highlightPill && settings.highlightLyrics, isTrue);
+    expect(settings.showHighlights && settings.highlightLyrics, isTrue);
+    expect(settings.highlightPill, isFalse);
     settings
       ..miuixAccent = const Color(0xff001122)
       ..seedColor = const Color(0xff334455)
       ..highlightColor = const Color(0xff667788)
       ..highlightLyrics = false
-      ..highlightPill = false;
+      ..highlightPill = true;
     final saved = await AppSettings.load();
     expect(saved.highlightLyrics, isFalse);
-    expect(saved.highlightPill, isFalse);
+    expect(saved.highlightPill, isTrue);
     expect(saved.highlightColor, const Color(0xff667788));
     saved.highlightColor = null;
     expect(saved.highlightColor, isNull);

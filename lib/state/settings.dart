@@ -219,7 +219,7 @@ class AppSettings extends ChangeNotifier {
   bool get highlightLyrics => _prefs.getBool('highlight_lyrics') ?? true;
   set highlightLyrics(bool v) => _set(() => _prefs.setBool('highlight_lyrics', v));
 
-  bool get highlightPill => _prefs.getBool('highlight_pill') ?? true;
+  bool get highlightPill => _prefs.getBool('highlight_pill') ?? false;
   set highlightPill(bool v) => _set(() => _prefs.setBool('highlight_pill', v));
 
   /// 未指定固定颜色时跟随当前歌曲封面。

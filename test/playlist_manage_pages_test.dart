@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -210,6 +211,49 @@ void main() {
     expect(find.text('分享到动态'), findsNothing);
     expect(find.text('歌手：歌手甲 / 歌手乙'), findsOneWidget);
     expect(find.text('专辑：专辑1'), findsOneWidget);
+  });
+
+  testWidgets('system back clears batch selection before leaving the playlist', (tester) async {
+    final paths = <String>[];
+    await _pump(tester, _client(paths), const Scaffold(body: Text('入口')));
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    unawaited(navigator.push<void>(
+      MaterialPageRoute(builder: (_) => const PlaylistPage(playlist: _playlist)),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('批量删除'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('歌1'));
+    await tester.pump();
+    expect(find.text('已选 1 首'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('批量删除'), findsOneWidget);
+    expect(paths, isNot(contains('/eapi/playlist/manipulate/tracks')));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('入口'), findsOneWidget);
+  });
+
+  test('saved status combines likes and playlists and reuses the index', () async {
+    final paths = <String>[];
+    final f = await fakeServices(client: _client(paths));
+    final account = f.services.account;
+    await account.loginWithCookies({'MUSIC_U': 'x'});
+    await Future.wait([account.loadSavedSongs(), account.loadSavedSongs()]);
+    await account.loadSavedSongs();
+    expect(paths.where((p) => p == '/api/v6/playlist/detail'), hasLength(1));
+    expect(account.isSaved('1'), isTrue);
+    expect(account.isSaved('4'), isFalse);
+    await account.addToPlaylist(_playlist, song('4'));
+    expect(account.isSaved('4'), isTrue);
+    await account.toggleLike('4');
+    await account.removeFromPlaylist(_playlist, [song('4')]);
+    expect(account.isSaved('4'), isTrue);
+    await account.toggleLike('4');
+    expect(account.isSaved('4'), isFalse);
+    await account.deletePlaylist(_playlist);
+    expect(account.isSaved('1'), isFalse);
   });
 
   testWidgets('batch delete removes the selected songs from an own playlist', (tester) async {

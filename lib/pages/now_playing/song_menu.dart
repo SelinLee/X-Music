@@ -59,6 +59,12 @@ class _AddToPlaylistSheet extends StatefulWidget {
 class _AddToPlaylistSheetState extends State<_AddToPlaylistSheet> {
   bool _togglingLike = false;
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    unawaited(AccountScope.of(context).loadSavedSongs());
+  }
+
   Future<void> _toggleLike(AccountController account) async {
     if (_togglingLike) return;
     setState(() => _togglingLike = true);
@@ -150,8 +156,10 @@ class _AddToPlaylistSheetState extends State<_AddToPlaylistSheet> {
                         ),
                         title: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis),
                         subtitle: Text('${p.trackCount} 首'),
-                        trailing: AppIcon(Icons.add_circle_outline_rounded, color: colors.textSecondary),
-                        onTap: () async {
+                        trailing: account.inPlaylist(p.id, widget.song.id)
+                            ? AppIcon(Icons.check_circle_rounded, color: colors.accent)
+                            : AppIcon(Icons.add_circle_outline_rounded, color: colors.textSecondary),
+                        onTap: account.inPlaylist(p.id, widget.song.id) ? null : () async {
                           Navigator.of(context).pop();
                           try {
                             await account.addToPlaylist(p, widget.song);
