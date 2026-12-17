@@ -74,11 +74,15 @@ List<Highlight> analyzeLyrics(Lyrics lyrics, int duration) {
       final a = i - count + 1;
       final b = a + gap;
       if (lines[b].start - lines[a].start < const Duration(seconds: 20) ||
-          lines[i].end > lines[b].start) continue;
+          lines[i].end > lines[b].start) {
+        continue;
+      }
       if (count < min(8, gap) && j + 1 < lines.length && texts[i + 1].length >= 2 &&
           texts[i + 1] == texts[j + 1] && [i, j].every((k) =>
               lines[k + 1].start - lines[k].start <= const Duration(seconds: 12)) &&
-          lines[i + 1].end <= lines[b].start) continue;
+          lines[i + 1].end <= lines[b].start) {
+        continue;
+      }
       if (texts.getRange(a, i + 1).toSet().length >= 3) {
         for (final k in [a, b]) {
           final s = lines[k].start.inMilliseconds;

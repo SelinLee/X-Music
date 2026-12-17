@@ -78,7 +78,7 @@ class HighlightService {
         if (json is! List) return null;
         final result = <Highlight>[];
         for (final row in json) {
-          if (row case [int s, int e, String source] when s >= 0 && e > s && e <= duration) {
+          if (row case [final int s, final int e, final String source] when s >= 0 && e > s && e <= duration) {
             result.add((start: s, end: e, source: Evidence.values.byName(source)));
           } else {
             return null;
