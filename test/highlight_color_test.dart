@@ -9,7 +9,7 @@ import 'support/fakes.dart';
 void main() {
   test('theme colors and highlight options persist separately', () async {
     final settings = await testSettings();
-    expect(settings.highlightColor, isNull);
+    expect(settings.highlightColor, const Color(0xffffd700));
     expect(settings.showHighlights && settings.highlightLyrics, isTrue);
     expect(settings.highlightPill, isFalse);
     settings
@@ -23,7 +23,9 @@ void main() {
     expect(saved.highlightPill, isTrue);
     expect(saved.highlightColor, const Color(0xff667788));
     saved.highlightColor = null;
-    expect(saved.highlightColor, isNull);
+    expect((await AppSettings.load()).highlightColor, isNull);
+    saved.highlightColor = AppSettings.highlightGold;
+    expect((await AppSettings.load()).highlightColor, AppSettings.highlightGold);
     expect(saved.miuixAccent, const Color(0xff001122));
     expect(saved.seedColor, const Color(0xff334455));
   });

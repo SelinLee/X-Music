@@ -12,6 +12,7 @@ import '../data/format.dart';
 import '../data/models.dart';
 import '../state/account_controller.dart';
 import '../state/player_controller.dart';
+import '../state/settings.dart';
 import '../theme/app_theme.dart';
 import '../theme/miuix_theme.dart';
 import '../widgets/app_dialog.dart';
@@ -392,7 +393,7 @@ class _HighlightSwatches extends StatelessWidget {
     final palette = PlayerScope.of(context).palette;
     final cover = coverHighlight(context, palette);
     final ring = Theme.of(context).colorScheme.onSurface;
-    const colors = MiuixTheme.accents;
+    const colors = [('金色', AppSettings.highlightGold), ...MiuixTheme.accents];
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 6),
       child: Wrap(
@@ -412,7 +413,7 @@ class _HighlightSwatches extends StatelessWidget {
             onTap: () => settings.highlightColor = null,
             ring: ring,
           ),
-          for (final i in [3, 2, 6, 5, 4, 1, 0])
+          for (final i in [0, 4, 3, 7, 6, 5, 2, 1])
             _AccentDot(
               name: colors[i].$1,
               color: colors[i].$2,

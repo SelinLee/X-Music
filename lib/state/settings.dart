@@ -222,15 +222,18 @@ class AppSettings extends ChangeNotifier {
   bool get highlightPill => _prefs.getBool('highlight_pill') ?? false;
   set highlightPill(bool v) => _set(() => _prefs.setBool('highlight_pill', v));
 
-  /// 未指定固定颜色时跟随当前歌曲封面。
+  static const highlightGold = Color(0xFFFFD700);
+  static const _followCover = -1;
+
+  /// 未设置时使用金色。显式选择跟随封面时保存独立标记。
   Color? get highlightColor {
     final value = _prefs.getInt('highlight_color');
-    return value == null ? null : Color(value);
+    if (value == null) return highlightGold;
+    return value == _followCover ? null : Color(value);
   }
 
-  set highlightColor(Color? v) => _set(() => v == null
-      ? _prefs.remove('highlight_color')
-      : _prefs.setInt('highlight_color', v.toARGB32()));
+  set highlightColor(Color? v) =>
+      _set(() => _prefs.setInt('highlight_color', v?.toARGB32() ?? _followCover));
 
   /// Miuix 的强调色，默认樱花粉。和 Material 3 的 [seedColor] 分开保存。
   Color get miuixAccent => Color(_prefs.getInt(_kMiuixAccent) ?? MiuixTheme.sakura.toARGB32());
