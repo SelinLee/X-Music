@@ -4,6 +4,7 @@ import '../../audio/highlight/analyzer.dart';
 import '../../data/format.dart';
 import '../../state/player_controller.dart';
 import '../../theme/miuix_theme.dart';
+import '../../theme/highlight_color.dart';
 import '../../widgets/miuix_widgets.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/miuix_symbols.dart';
@@ -48,27 +49,7 @@ class _SeekBarState extends State<SeekBar> {
     final overlayColor = m != null ? scheme.primary.withValues(alpha: 0.14) : Colors.white12;
 
     final ranges = player.highlights;
-    final time = Text(formatDuration(total * value), style: timeStyle);
-    final elapsed = ranges.isEmpty ? time : Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: time)),
-        Tooltip(
-          message: '跳到下一段高潮',
-          child: Semantics(
-            button: true,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: player.seekHighlight,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Icon(Icons.bolt_rounded, color: activeTrack, size: 18),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
+    final elapsed = Text(formatDuration(total * value), style: timeStyle);
     final remaining = Text('-${formatDuration(total * (1 - value))}', style: timeStyle);
 
     return Column(
@@ -80,7 +61,8 @@ class _SeekBarState extends State<SeekBar> {
             inactiveTrackColor: inactiveTrack,
             trackShape: ranges.isEmpty
                 ? const RoundedRectSliderTrackShape()
-                : _HighlightTrack(ranges, total.inMilliseconds, dark || m == null),
+                : _HighlightTrack(ranges, total.inMilliseconds,
+                    player.highlightColor ?? coverHighlight(context, player.palette)),
             thumbColor: thumbColor,
             overlayColor: overlayColor,
             thumbShape: RoundSliderThumbShape(
@@ -109,7 +91,10 @@ class _SeekBarState extends State<SeekBar> {
               Expanded(
                 child: Align(alignment: Alignment.centerLeft, child: elapsed),
               ),
-              widget.center!,
+              Flexible(
+                flex: 3,
+                child: FittedBox(fit: BoxFit.scaleDown, child: widget.center!),
+              ),
               Expanded(
                 child: Align(alignment: Alignment.centerRight, child: remaining),
               ),
@@ -126,11 +111,11 @@ class _SeekBarState extends State<SeekBar> {
 }
 
 class _HighlightTrack extends RoundedRectSliderTrackShape {
-  const _HighlightTrack(this.ranges, this.duration, this.dark);
+  const _HighlightTrack(this.ranges, this.duration, this.color);
 
   final List<Highlight> ranges;
   final int duration;
-  final bool dark;
+  final Color color;
 
   @override
   void paint(
@@ -155,11 +140,10 @@ class _HighlightTrack extends RoundedRectSliderTrackShape {
     double x(int ms) => textDirection == TextDirection.ltr
         ? rect.left + rect.width * ms / duration
         : rect.right - rect.width * ms / duration;
-    final paint = Paint()..strokeWidth = 3;
+    final paint = Paint();
     for (final h in ranges) {
-      paint.color = h.source == Evidence.chorus
-          ? (dark ? const Color(0xffffcd58) : const Color(0xffc55200))
-          : (dark ? const Color(0xffff89ad) : const Color(0xffc12562));
+      paint.color = color;
+      paint.strokeWidth = h.source == Evidence.chorus ? 4 : 3;
       final y = rect.top - 3;
       context.canvas.drawLine(Offset(x(h.start), y), Offset(x(h.end), y), paint);
     }

@@ -105,6 +105,8 @@ class PlayerController extends ChangeNotifier {
     this.output,
     this.retryDelays = defaultRetryDelays,
   }) {
+    _highlightOptions = _options;
+    _settings.addListener(_onHighlightOptions);
     _applyMode(_savedMode);
     _subs = [
       if (cache != null)
@@ -113,7 +115,7 @@ class PlayerController extends ChangeNotifier {
             _resetAudio();
             notifyListeners();
           } else if (event.slot == _slot) {
-            unawaited(_analyzeAudio(event.slot.file, event.size));
+            _complete(event.slot.file, event.size);
           }
         }),
       _engine.completed.listen((_) => _onCompleted()),
@@ -261,10 +263,31 @@ class PlayerController extends ChangeNotifier {
   List<Highlight> _sound = const [];
   List<Highlight> _ranges = const [];
 
+  (bool, bool, bool, Color?) get _options => (_settings.showHighlights, _settings.highlightLyrics,
+      _settings.highlightPill, _settings.highlightColor);
+  late (bool, bool, bool, Color?) _highlightOptions;
+
+  void _onHighlightOptions() {
+    final next = _options;
+    if (next == _highlightOptions) return;
+    final changed = next.$1 != _highlightOptions.$1;
+    _highlightOptions = next;
+    if (changed) _syncAnalysis();
+    notifyListeners();
+  }
+
+  Color? get highlightColor => _highlightOptions.$4;
+  bool get showHighlightPill => _highlightOptions.$3;
+
   List<Highlight> get highlights {
-    if (!_ready || _ranges.isEmpty) return const [];
+    if (!_highlightOptions.$1 || !_ready || _ranges.isEmpty) return const [];
     return visibleHighlights(_ranges, _trial?.start.inMilliseconds ?? 0, duration.inMilliseconds);
   }
+
+  bool get inHighlight => highlights.any((h) =>
+      position.inMilliseconds >= h.start && position.inMilliseconds < h.end);
+
+  bool get highlightCurrentLyrics => _highlightOptions.$2 && inHighlight;
 
   Future<void> seekHighlight() async {
     final ranges = highlights;
@@ -282,7 +305,36 @@ class PlayerController extends ChangeNotifier {
     ]..sort((a, b) => a.start.compareTo(b.start));
   }
 
+  ({File file, int? size})? _completeAudio;
+  bool _analyzingLyrics = false;
+  bool _audioStarted = false;
+
+  void _complete(File file, int? size) {
+    _completeAudio = (file: file, size: size);
+    _syncAnalysis();
+  }
+
+  void _syncAnalysis() {
+    final tagged = _structure.isNotEmpty && _structure.first.source == Evidence.chorus;
+    if (!_highlightOptions.$1 || tagged) {
+      if (_audioStarted) {
+        _audioRequest++;
+        _audioStarted = false;
+        unawaited(_detector.cancel());
+      }
+      _sound = const [];
+      _combine();
+      return;
+    }
+    final resource = _completeAudio;
+    if (resource == null || _audioStarted || _lyricsLoading || _analyzingLyrics) return;
+    _audioStarted = true;
+    unawaited(_analyzeAudio(resource.file, resource.size));
+  }
+
   void _resetAudio() {
+    _completeAudio = null;
+    _audioStarted = false;
     _slot = null;
     _audioRequest++;
     unawaited(_detector.cancel());
@@ -305,14 +357,21 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> _analyzeLyrics(Song track, Lyrics lyrics, int request) async {
     if (lyrics.isEmpty) return;
+    _analyzingLyrics = true;
     try {
       final result = await _detector.lyrics(track.id, track.duration.inMilliseconds, lyrics);
       if (request != _lyricsRequest || result.isEmpty) return;
       _structure = result;
+      if (result.first.source == Evidence.chorus) _sound = const [];
       _combine();
       notifyListeners();
     } catch (_) {
       // 检测失败不影响播放。
+    } finally {
+      if (request == _lyricsRequest) {
+        _analyzingLyrics = false;
+        _syncAnalysis();
+      }
     }
   }
 
@@ -978,7 +1037,7 @@ class PlayerController extends ChangeNotifier {
     await _engine.load(Uri.file(local.file.path).toString(), start: startAt);
     if (token != _token) return;
     _resetAudio();
-    unawaited(_analyzeAudio(local.file, null));
+    _complete(local.file, null);
     _quality = local.quality;
     _trial = null;
     if (offline) _notices.add('网络不可用，正在播放本地缓存（${local.quality.label}）');
@@ -1015,6 +1074,7 @@ class PlayerController extends ChangeNotifier {
   }) async {
     final request = ++_lyricsRequest;
     bool stale() => request != _lyricsRequest || current?.id != song.id;
+    _analyzingLyrics = false;
     _lyricsLoading = true;
     try {
       final l = await _backend.lyrics(song, source, fallback: fallback, order: order);
@@ -1035,6 +1095,7 @@ class PlayerController extends ChangeNotifier {
     } finally {
       if (!stale()) {
         _lyricsLoading = false;
+        _syncAnalysis();
         notifyListeners();
       }
     }
@@ -1237,6 +1298,7 @@ class PlayerController extends ChangeNotifier {
     _token++;
     _lyricsRequest++;
     _resetAudio();
+    _settings.removeListener(_onHighlightOptions);
     _ticks.dispose();
     _retryTimer?.cancel();
     _sleepTimer?.cancel();

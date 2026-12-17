@@ -213,6 +213,25 @@ class AppSettings extends ChangeNotifier {
   UiStyle get uiStyle => UiStyle.byName(_prefs.getString(_kUiStyle));
   set uiStyle(UiStyle v) => _set(() => _prefs.setString(_kUiStyle, v.name));
 
+  bool get showHighlights => _prefs.getBool('show_highlights') ?? true;
+  set showHighlights(bool v) => _set(() => _prefs.setBool('show_highlights', v));
+
+  bool get highlightLyrics => _prefs.getBool('highlight_lyrics') ?? true;
+  set highlightLyrics(bool v) => _set(() => _prefs.setBool('highlight_lyrics', v));
+
+  bool get highlightPill => _prefs.getBool('highlight_pill') ?? true;
+  set highlightPill(bool v) => _set(() => _prefs.setBool('highlight_pill', v));
+
+  /// 未指定固定颜色时跟随当前歌曲封面。
+  Color? get highlightColor {
+    final value = _prefs.getInt('highlight_color');
+    return value == null ? null : Color(value);
+  }
+
+  set highlightColor(Color? v) => _set(() => v == null
+      ? _prefs.remove('highlight_color')
+      : _prefs.setInt('highlight_color', v.toARGB32()));
+
   /// Miuix 的强调色，默认樱花粉。和 Material 3 的 [seedColor] 分开保存。
   Color get miuixAccent => Color(_prefs.getInt(_kMiuixAccent) ?? MiuixTheme.sakura.toARGB32());
   set miuixAccent(Color v) => _set(() => _prefs.setInt(_kMiuixAccent, v.toARGB32()));

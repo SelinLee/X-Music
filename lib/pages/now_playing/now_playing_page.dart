@@ -5,6 +5,7 @@ import '../../data/models.dart';
 import '../../state/player_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/miuix_theme.dart';
+import '../../theme/highlight_color.dart';
 import '../../widgets/backdrop_color.dart';
 import '../../widgets/copy_sheet.dart';
 import '../../widgets/cover_art.dart';
@@ -1202,7 +1203,7 @@ class _QualityPill extends StatelessWidget {
       if (q != null) q.label else if (player.isLoading) '加载中' else '音质',
       if (player.trial != null) '试听',
     ].join(' · ');
-    return Material(
+    final quality = Material(
       color: m != null ? scheme.primaryContainer : Colors.white.withValues(alpha: 0.12),
       shape: const StadiumBorder(),
       clipBehavior: Clip.antiAlias,
@@ -1217,6 +1218,51 @@ class _QualityPill extends StatelessWidget {
               fontWeight: FontWeight.w700,
               letterSpacing: 0.5,
               color: m != null ? scheme.primary : Colors.white70,
+            ),
+          ),
+        ),
+      ),
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [quality, const _HighlightPill()],
+    );
+  }
+}
+
+class _HighlightPill extends StatelessWidget {
+  const _HighlightPill();
+
+  @override
+  Widget build(BuildContext context) {
+    final player = PlayerScope.ticking(context);
+    if (!player.showHighlightPill || player.highlights.isEmpty) return const SizedBox.shrink();
+    final active = player.inHighlight;
+    final color = player.highlightColor ?? coverHighlight(context, player.palette);
+    final foreground = color.computeLuminance() > 0.35 ? Colors.black : Colors.white;
+    return Padding(
+      padding: const EdgeInsets.only(left: 6),
+      child: Tooltip(
+        message: '跳到下一段高潮',
+        child: Material(
+          color: active ? color : color.withValues(alpha: 0.16),
+          shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: player.seekHighlight,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(active ? Icons.equalizer_rounded : Icons.bolt_rounded,
+                      size: 14, color: active ? foreground : color),
+                  const SizedBox(width: 2),
+                  Text(active ? '高潮中' : '跳高潮',
+                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700,
+                          color: active ? foreground : color)),
+                ],
+              ),
             ),
           ),
         ),
