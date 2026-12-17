@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../audio/highlight/analyzer.dart';
 import '../../data/format.dart';
 import '../../state/player_controller.dart';
 import '../../theme/miuix_theme.dart';
@@ -46,7 +47,28 @@ class _SeekBarState extends State<SeekBar> {
     final thumbColor = m != null ? scheme.primary : Colors.white;
     final overlayColor = m != null ? scheme.primary.withValues(alpha: 0.14) : Colors.white12;
 
-    final elapsed = Text(formatDuration(total * value), style: timeStyle);
+    final ranges = player.highlights;
+    final time = Text(formatDuration(total * value), style: timeStyle);
+    final elapsed = ranges.isEmpty ? time : Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: time)),
+        Tooltip(
+          message: '跳到下一段高潮',
+          child: Semantics(
+            button: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: player.seekHighlight,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Icon(Icons.bolt_rounded, color: activeTrack, size: 18),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
     final remaining = Text('-${formatDuration(total * (1 - value))}', style: timeStyle);
 
     return Column(
@@ -56,7 +78,9 @@ class _SeekBarState extends State<SeekBar> {
             trackHeight: trackHeight,
             activeTrackColor: activeTrack,
             inactiveTrackColor: inactiveTrack,
-            trackShape: const RoundedRectSliderTrackShape(),
+            trackShape: ranges.isEmpty
+                ? const RoundedRectSliderTrackShape()
+                : _HighlightTrack(ranges, total.inMilliseconds, dark || m == null),
             thumbColor: thumbColor,
             overlayColor: overlayColor,
             thumbShape: RoundSliderThumbShape(
@@ -98,6 +122,47 @@ class _SeekBarState extends State<SeekBar> {
           ),
       ],
     );
+  }
+}
+
+class _HighlightTrack extends RoundedRectSliderTrackShape {
+  const _HighlightTrack(this.ranges, this.duration, this.dark);
+
+  final List<Highlight> ranges;
+  final int duration;
+  final bool dark;
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset offset, {
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required Animation<double> enableAnimation,
+    required TextDirection textDirection,
+    required Offset thumbCenter,
+    Offset? secondaryOffset,
+    bool isDiscrete = false,
+    bool isEnabled = false,
+    double additionalActiveTrackHeight = 2,
+  }) {
+    super.paint(context, offset, parentBox: parentBox, sliderTheme: sliderTheme,
+        enableAnimation: enableAnimation, textDirection: textDirection, thumbCenter: thumbCenter,
+        secondaryOffset: secondaryOffset, isDiscrete: isDiscrete, isEnabled: isEnabled,
+        additionalActiveTrackHeight: additionalActiveTrackHeight);
+    final rect = getPreferredRect(parentBox: parentBox, offset: offset, sliderTheme: sliderTheme,
+        isEnabled: isEnabled, isDiscrete: isDiscrete);
+    double x(int ms) => textDirection == TextDirection.ltr
+        ? rect.left + rect.width * ms / duration
+        : rect.right - rect.width * ms / duration;
+    final paint = Paint()..strokeWidth = 3;
+    for (final h in ranges) {
+      paint.color = h.source == Evidence.chorus
+          ? (dark ? const Color(0xffffcd58) : const Color(0xffc55200))
+          : (dark ? const Color(0xffff89ad) : const Color(0xffc12562));
+      final y = rect.top - 3;
+      context.canvas.drawLine(Offset(x(h.start), y), Offset(x(h.end), y), paint);
+    }
   }
 }
 

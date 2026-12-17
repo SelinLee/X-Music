@@ -198,6 +198,32 @@ void main() {
     expect(player.activeLyricIndex, 3);
   });
 
+  test('highlights wait for manual seek, wrap in trial coordinates and reset on skip', () async {
+    backend.trials['1'] = (start: const Duration(seconds: 60), end: const Duration(seconds: 90));
+    backend.lyricsMap[('1', LyricSource.netease)] = Lyrics(
+      source: LyricSource.netease,
+      wordSynced: false,
+      lines: [
+        for (final t in [55, 78])
+          LyricLine(start: Duration(seconds: t), end: Duration(seconds: t + 12),
+              words: const [], songPart: 'Chorus'),
+      ],
+    );
+    final ready = Completer<void>();
+    player.addListener(() {
+      if (player.highlights.isNotEmpty && !ready.isCompleted) ready.complete();
+    });
+    await player.playQueue(queue, title: '测试歌单');
+    await ready.future.timeout(const Duration(seconds: 5));
+    expect(player.position, Duration.zero);
+    await player.seekHighlight();
+    expect(engine.position, const Duration(seconds: 18));
+    await player.seekHighlight();
+    expect(engine.position, Duration.zero);
+    await player.next();
+    expect(player.highlights, isEmpty);
+  });
+
   test('trial clips map lyric time back to the full song', () async {
     backend.trials['1'] = (start: const Duration(seconds: 60), end: const Duration(seconds: 90));
     await player.playQueue(queue);

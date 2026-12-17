@@ -74,6 +74,7 @@ void main() {
   Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 100));
 
   test('playing a song through saves the whole file', () async {
+    final completion = cache.completions.first;
     final s = await source();
     final res = await s.request();
     expect(res.sourceLength, data.length);
@@ -83,6 +84,9 @@ void main() {
     await settle();
     final hit = await cache.lookup('1', AudioQuality.exhigh);
     expect(hit!.file.readAsBytesSync(), data);
+    final event = await completion;
+    expect(event!.size, data.length);
+    expect(event.slot.file.path, hit.file.path);
     s.dispose();
   });
 

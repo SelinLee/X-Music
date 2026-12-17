@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/widgets.dart';
@@ -8,6 +9,8 @@ import '../audio/audio_cache.dart';
 import '../audio/audio_engine.dart';
 import '../audio/audio_output.dart';
 import '../audio/flac_probe.dart';
+import '../audio/highlight/analyzer.dart';
+import '../audio/highlight/highlight_service.dart';
 import '../data/models.dart';
 import '../data/retry.dart';
 import '../data/track_cache.dart';
@@ -104,6 +107,15 @@ class PlayerController extends ChangeNotifier {
   }) {
     _applyMode(_savedMode);
     _subs = [
+      if (cache != null)
+        cache!.completions.listen((event) {
+          if (event == null) {
+            _resetAudio();
+            notifyListeners();
+          } else if (event.slot == _slot) {
+            unawaited(_analyzeAudio(event.slot.file, event.size));
+          }
+        }),
       _engine.completed.listen((_) => _onCompleted()),
       _engine.errors.listen(_onEngineError),
       _engine.playingChanges.listen(_onEnginePlaying),
@@ -241,6 +253,68 @@ class PlayerController extends ChangeNotifier {
   List<QualityInfo> _qualities = const [];
   AudioQuality? _quality;
   ({Duration start, Duration end})? _trial;
+
+  late final _detector = HighlightService(data);
+  CacheSlot? _slot;
+  int _audioRequest = 0;
+  List<Highlight> _structure = const [];
+  List<Highlight> _sound = const [];
+  List<Highlight> _ranges = const [];
+
+  List<Highlight> get highlights {
+    if (!_ready || _ranges.isEmpty) return const [];
+    return visibleHighlights(_ranges, _trial?.start.inMilliseconds ?? 0, duration.inMilliseconds);
+  }
+
+  Future<void> seekHighlight() async {
+    final ranges = highlights;
+    if (ranges.isEmpty) return;
+    final next = ranges.firstWhere((h) => h.start > position.inMilliseconds,
+        orElse: () => ranges.first);
+    await seek(Duration(milliseconds: next.start));
+  }
+
+  void _combine() {
+    _ranges = [
+      ..._structure,
+      for (final h in _sound)
+        if (!_structure.any((s) => overlaps(s, h))) h,
+    ]..sort((a, b) => a.start.compareTo(b.start));
+  }
+
+  void _resetAudio() {
+    _slot = null;
+    _audioRequest++;
+    unawaited(_detector.cancel());
+    _sound = const [];
+    _combine();
+  }
+
+  Future<void> _analyzeAudio(File file, int? size) async {
+    final request = ++_audioRequest;
+    try {
+      final result = await _detector.audio(song.id, song.duration.inMilliseconds, file, size);
+      if (request != _audioRequest || result.isEmpty) return;
+      _sound = result;
+      _combine();
+      notifyListeners();
+    } catch (_) {
+      // 系统解码器不可用或缓存已淘汰，保留歌词候选。
+    }
+  }
+
+  Future<void> _analyzeLyrics(Song track, Lyrics lyrics, int request) async {
+    if (lyrics.isEmpty) return;
+    try {
+      final result = await _detector.lyrics(track.id, track.duration.inMilliseconds, lyrics);
+      if (request != _lyricsRequest || result.isEmpty) return;
+      _structure = result;
+      _combine();
+      notifyListeners();
+    } catch (_) {
+      // 检测失败不影响播放。
+    }
+  }
 
   Lyrics _lyrics = Lyrics.empty;
   bool _lyricsLoading = false;
@@ -761,6 +835,8 @@ class PlayerController extends ChangeNotifier {
     bool keepLyrics = false,
   }) async {
     final token = ++_token;
+    if (!keepLyrics) _structure = const [];
+    _resetAudio();
     _shuffleNext = null;
     _retryTimer?.cancel();
     _retryTimer = null;
@@ -841,7 +917,11 @@ class PlayerController extends ChangeNotifier {
             final slot = cache != null && url.trial == null
                 ? await cache.slot(song.id, target, url.quality ?? target, url.url)
                 : null;
-            if (token == _token) await _engine.load(url.url, start: startAt, cacheTo: slot);
+            if (token == _token) {
+              _resetAudio();
+              _slot = slot;
+              await _engine.load(url.url, start: startAt, cacheTo: slot);
+            }
           }
           return url;
         },
@@ -897,6 +977,8 @@ class PlayerController extends ChangeNotifier {
   }) async {
     await _engine.load(Uri.file(local.file.path).toString(), start: startAt);
     if (token != _token) return;
+    _resetAudio();
+    unawaited(_analyzeAudio(local.file, null));
     _quality = local.quality;
     _trial = null;
     if (offline) _notices.add('网络不可用，正在播放本地缓存（${local.quality.label}）');
@@ -942,6 +1024,9 @@ class PlayerController extends ChangeNotifier {
         return;
       }
       _lyrics = l;
+      _structure = const [];
+      _combine();
+      unawaited(_analyzeLyrics(song, l, request));
     } catch (e) {
       if (stale()) return;
       if (!fallback) {
@@ -1149,6 +1234,9 @@ class PlayerController extends ChangeNotifier {
   @override
   void dispose() {
     _stopTicker();
+    _token++;
+    _lyricsRequest++;
+    _resetAudio();
     _ticks.dispose();
     _retryTimer?.cancel();
     _sleepTimer?.cancel();
