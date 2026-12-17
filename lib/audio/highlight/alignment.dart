@@ -54,7 +54,9 @@ List<Highlight> alignHighlights(List<Highlight> audio, Lyrics lyrics) {
       for (var j = i + 2; j + 1 < times.length && times[j] < b; j++) {
         final span = times[j] - a;
         if (span < 6000 || span > 24000 || words[i] != words[j] ||
-            words[i + 1] != words[j + 1]) continue;
+            words[i + 1] != words[j + 1]) {
+          continue;
+        }
         if ((times[j + 1] - times[i + 1] - span).abs() > 800) continue;
         final predicted = times[j] + span;
         if (next != null && next > b && next - b <= 5000 && (next - predicted).abs() <= 1200) {
