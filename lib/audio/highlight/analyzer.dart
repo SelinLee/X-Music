@@ -105,29 +105,3 @@ List<Highlight> analyzeLyrics(Lyrics lyrics, int duration) {
   return result..sort((a, b) => a.start.compareTo(b.start));
 }
 
-/// 每秒的均方能量。比较持续响度与前八秒的增幅，忽略静音、平坦动态和瞬时峰值。
-List<Highlight> analyzeEnergy(List<double> power) {
-  if (power.length < 35 || power.any((p) => !p.isFinite || p < 0)) return const [];
-  final db = power.map((p) => 10 * log(max(p, 1e-9)) / ln10).toList();
-  final sorted = [...db]..sort();
-  final high = sorted[sorted.length * 9 ~/ 10];
-  final low = sorted[sorted.length ~/ 5];
-  if (high < -50 || high - low < 4) return const [];
-  double mean(int a, int b) => db.getRange(a, b).reduce((x, y) => x + y) / (b - a);
-  final windows = <({int t, double score})>[];
-  for (var t = 8; t + 18 <= db.length; t++) {
-    final level = mean(t, t + 18);
-    final lift = level - mean(t - 8, t);
-    if (level >= high - 3 && lift >= 3) {
-      windows.add((t: t, score: level + min(12.0, lift) * 0.35));
-    }
-  }
-  windows.sort((a, b) => b.score.compareTo(a.score));
-  final result = <Highlight>[];
-  for (final w in windows) {
-    final h = (start: w.t * 1000, end: (w.t + 18) * 1000, source: Evidence.audio);
-    if (result.every((r) => (r.start - h.start).abs() >= 30000)) result.add(h);
-    if (result.length == 2) break;
-  }
-  return result;
-}

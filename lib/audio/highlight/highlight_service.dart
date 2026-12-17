@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../../data/models.dart';
 import '../../data/track_cache.dart';
 import 'analyzer.dart';
+import 'structure.dart';
 
 List<Highlight> _detect((Lyrics, int) input) => analyzeLyrics(input.$1, input.$2);
 
@@ -38,7 +39,7 @@ class HighlightService {
 
   Future<List<Highlight>> audio(String id, int duration, File file, int? expected) async {
     final generation = _generation;
-    if (duration < 35000 || duration > 1200000) return const [];
+    if (duration < 16000 || duration > 1200000) return const [];
     final size = await file.length();
     if (size <= 0 || (expected != null && size != expected)) return const [];
     // 缓存命中会更新 mtime，取文件头尾做指纹。
@@ -58,12 +59,14 @@ class HighlightService {
       if (generation != _generation) return null;
       _decoding = true;
       try {
-        final power = await _channel.invokeListMethod<double>('energy', file.path);
-        if (generation != _generation || power == null ||
-            (power.length * 1000 - duration).abs() > 2500 || await file.length() != size) {
+        final data = await _channel.invokeMethod<Float32List>('spectrum', file.path);
+        if (generation != _generation || data == null || data.length % featureStride != 0 ||
+            (data.length ~/ featureStride * 250 - duration).abs() > 2500 || await file.length() != size) {
           return null;
         }
-        return analyzeEnergy(power);
+        final ranges = await compute(analyzeStructure, data);
+        if (generation != _generation) return null;
+        return visibleHighlights(ranges, 0, duration);
       } finally {
         if (generation == _generation) _decoding = false;
       }
@@ -72,7 +75,7 @@ class HighlightService {
 
   Future<List<Highlight>> _cached(String identity, int duration,
       Future<List<Highlight>?> Function() run) async {
-    final key = 'highlight_v1_$identity';
+    final key = 'highlight_v2_$identity';
     try {
       final cached = await cache?.read<List<Highlight>>(key, (json) {
         if (json is! List) return null;

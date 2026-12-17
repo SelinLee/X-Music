@@ -298,11 +298,8 @@ class PlayerController extends ChangeNotifier {
   }
 
   void _combine() {
-    _ranges = [
-      ..._structure,
-      for (final h in _sound)
-        if (!_structure.any((s) => overlaps(s, h))) h,
-    ]..sort((a, b) => a.start.compareTo(b.start));
+    final tagged = _structure.isNotEmpty && _structure.first.source == Evidence.chorus;
+    _ranges = tagged || _sound.isEmpty ? _structure : _sound;
   }
 
   ({File file, int? size})? _completeAudio;

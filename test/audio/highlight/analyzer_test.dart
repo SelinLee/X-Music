@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:netease_client/audio/highlight/analyzer.dart';
 import 'package:netease_client/audio/highlight/highlight_service.dart';
+import 'package:netease_client/audio/highlight/structure.dart';
 import 'package:netease_client/data/models.dart';
 import 'package:netease_client/data/track_cache.dart';
 
@@ -50,11 +53,32 @@ void main() {
     expect(await service.lyrics('1', 60000, lyrics([line(0, 'verse')])), isEmpty);
   });
 
-  test('power needs a sustained lift', () {
-    expect(analyzeEnergy(List.filled(90, 0.0)), isEmpty);
-    expect(analyzeEnergy(List.filled(90, 0.1)), isEmpty);
-    expect(analyzeEnergy(List.generate(90, (i) => i >= 20 && i < 38 ? 0.1 : 0.001))
-        .single.start, 20000);
+  test('silence, unchanging spectra and incomplete frames produce no highlights', () {
+    final input = Float32List(240 * featureStride);
+    expect(analyzeStructure(input), isEmpty);
+    for (var i = 0; i < input.length; i += featureStride) {
+      input[i] = 0.1;
+      input[i + 8] = 0.2;
+    }
+    expect(analyzeStructure(input), isEmpty);
+    expect(analyzeStructure(Float32List(240 * featureStride - 1)), isEmpty);
+    input[3] = double.nan;
+    expect(analyzeStructure(input), isEmpty);
+  });
+
+  test('Foote separates adjacent repeating sections at constant energy', () {
+    final input = Float32List(320 * featureStride);
+    for (var i = 0; i < 320; i++) {
+      final offset = i * featureStride;
+      input[offset] = 0.1;
+      final band = [2, 18, 35, 2][i ~/ 80];
+      input[offset + band + i % 2] = 0.3;
+    }
+    final ranges = analyzeStructure(input);
+    expect(ranges, hasLength(2));
+    expect(ranges.first.start, closeTo(20000, 500));
+    expect(ranges.first.end, ranges.last.start);
+    expect(ranges.last.end, closeTo(60000, 500));
   });
 
   test('trial intersection uses clip coordinates', () {

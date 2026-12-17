@@ -1,5 +1,9 @@
 package io.github.hoadl114514.netease_client
 
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sqrt
 import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
@@ -28,7 +32,7 @@ object HighlightChannel {
                     generation.incrementAndGet()
                     result.success(null)
                 }
-                "energy" -> {
+                "spectrum" -> {
                     val id = generation.incrementAndGet()
                     val path = call.arguments as String
                     worker.execute {
@@ -42,7 +46,7 @@ object HighlightChannel {
         }
     }
 
-    private fun decode(path: String, id: Int): List<Double>? {
+    private fun decode(path: String, id: Int): FloatArray? {
         if (id != generation.get()) return null
         val extractor = MediaExtractor()
         try {
@@ -65,15 +69,12 @@ object HighlightChannel {
         }
     }
 
-    private fun measure(src: MediaExtractor, codec: MediaCodec, id: Int): List<Double>? {
+    private fun measure(src: MediaExtractor, codec: MediaCodec, id: Int): FloatArray? {
         val info = MediaCodec.BufferInfo()
-        val power = mutableListOf<Double>()
+        var spectrum: Spectrum? = null
         var eof = false
-        var samplesPerSecond = 0
-        var count = 0
-        var sum = 0.0
         val deadline = SystemClock.elapsedRealtime() + 60000
-        while (generation.get() == id && SystemClock.elapsedRealtime() < deadline && power.size <= 1200) {
+        while (generation.get() == id && SystemClock.elapsedRealtime() < deadline) {
             if (!eof) {
                 val input = codec.dequeueInputBuffer(2000)
                 if (input >= 0) {
@@ -92,26 +93,82 @@ object HighlightChannel {
                 val output = codec.outputFormat
                 if (output.containsKey("pcm-encoding") &&
                     output.getInteger("pcm-encoding") != AudioFormat.ENCODING_PCM_16BIT) return null
-                samplesPerSecond = output.getInteger(MediaFormat.KEY_SAMPLE_RATE) *
-                    output.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                val rate = output.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                val channels = output.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                val current = spectrum
+                if (current == null) {
+                    spectrum = Spectrum(rate, channels)
+                } else if (rate != current.rate || channels != current.channels) return null
             }
             if (index < 0) continue
             if (info.size > 0) {
-                if (samplesPerSecond <= 0) return null
+                val target = spectrum ?: return null
                 val pcm = codec.getOutputBuffer(index)!!.order(ByteOrder.nativeOrder()).asShortBuffer()
-                while (pcm.hasRemaining()) {
-                    val x = pcm.get() / 32768.0
-                    sum += x * x
-                    if (++count == samplesPerSecond) {
-                        power.add(sum / count)
-                        count = 0
-                        sum = 0.0
-                    }
-                }
+                while (pcm.hasRemaining()) target.add(pcm.get())
             }
             codec.releaseOutputBuffer(index, false)
-            if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) return power
+            if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) return spectrum?.result()
         }
         return null
     }
+}
+
+// 与 iOS 共用帧格式：每 250 ms 取能量最大的声道，避免反相信号抵消。
+// 对帧中央 2048 点做 Hann 加窗，用 Goertzel 直接测量 60 个半音频率。
+private class Spectrum(val rate: Int, val channels: Int) {
+    init {
+        require(rate in 12000..384000 && channels in 1..8)
+    }
+
+    private val step = rate / 12000
+    private val length = (rate + 3) / 4
+    private val samples = ShortArray(length * channels)
+    private val power = DoubleArray(channels)
+    private val window = DoubleArray(2048) { 0.5 - 0.5 * cos(2 * PI * it / 2047) }
+    private val signal = DoubleArray(2048)
+    private val coefficients = DoubleArray(60) {
+        2 * cos(2 * PI * 440 * 2.0.pow((it - 21) / 12.0) * step / rate)
+    }
+    private var output = FloatArray(61 * 1024)
+    private var frames = 0
+    private var used = 0
+    private fun frameSize() = ((frames + 1) * rate / 4 - frames * rate / 4) * channels
+
+    fun add(value: Short) {
+        val x = value / 32768.0
+        power[used % channels] += x * x
+        samples[used++] = value
+        if (used < frameSize()) return
+        require(frames < 4800)
+        val offset = frames * 61
+        if (offset == output.size) output = output.copyOf(output.size * 2)
+        output[offset] = (power.sum() / used).toFloat()
+        val channel = power.indices.maxByOrNull { power[it] } ?: 0
+        var pos = (used / channels - step * 2048) / 2 * channels + channel
+        for (i in signal.indices) {
+            var sum = 0
+            repeat(step) {
+                sum += samples[pos].toInt()
+                pos += channels
+            }
+            signal[i] = window[i] * sum / (32768.0 * step)
+        }
+        for (k in coefficients.indices) {
+            val coefficient = coefficients[k]
+            var a = 0.0
+            var b = 0.0
+            for (v in signal) {
+                val next = v + coefficient * a - b
+                b = a
+                a = next
+            }
+            val magnitude = sqrt(maxOf(0.0, a * a + b * b - coefficient * a * b))
+            output[offset + k + 1] = (magnitude / 1024).toFloat()
+        }
+        frames++
+        used = 0
+        power.fill(0.0)
+    }
+
+    fun result() = output.copyOf(frames * 61)
 }
