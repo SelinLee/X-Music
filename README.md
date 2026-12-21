@@ -1,3 +1,41 @@
+# X-Music · Shanling
+
+为 **山灵 M6 Pro (21)** 适配的 Android 分支 `shanling/m6-pro-21`，基于 [X-Music v0.1.6.2](https://github.com/hoadl114514/X-Music/tree/v0.1.6.2)。适用于「极高」能听、切到 FLAC 无损后进度在走却没有声音的情况。
+
+| 项目 | 山灵版 |
+| --- | --- |
+| 应用标识 | `io.github.hoadl114514.netease_client.shanling` |
+| 构建版本 | `0.1.6.2-shanling.1`，实测 ARM64、Android 7.1.1 |
+| 真机验证 | 系统解码 MP3，FFmpeg 解码 FLAC。切换后有线立体声输出由 48 kHz 变为 96 kHz，ES9068 驱动也报告 96 kHz。 |
+
+### 安装与使用
+
+在此分支构建签名 APK 后安装，桌面图标名称为 **X-Music · Shanling**。包名独立，可与原版共存，需要单独登录。下方上游项目的 Releases 链接提供原版。后续覆盖升级请使用同一签名密钥。
+
+初次启动默认请求 32 位浮点 PCM，采样率跟随音源，输出设备由系统选择。手动保存的设置优先。使用有线耳机时，先调低音量，再选择账号和曲目实际支持的无损或 Hi-Res 音质。无需 root。
+
+### 音频路径与限制
+
+- 在仓库内的 [just_audio 安卓实现](third_party/just_audio/android/src/main/java/com/ryanheise/just_audio/OutputConfig.java) 启用 Media3 1.7.1 扩展。系统解码优先，缺少 FLAC 解码器时由 [Jellyfin FFmpeg 扩展](THIRD_PARTY_NOTICES.md) 接手。输出设置会在启动时先应用。
+- 实测 4.4 mm 平衡口、系统双 DAC 模式下左右声道正常。该次播放的 AudioTrack 使用浮点 PCM，系统走 DIRECT 路径，硬件接口显示双声道 `S24_3LE`、96 kHz。输出格式无法证明源文件有效位深或逐位一致。
+- 单双 DAC 由山灵系统控制。本分支仅适配播放和输出，不改变账号权限，也未增加原生 DSD 播放。蓝牙、USB 和其他机型未在本次验证范围内。
+
+### 本地构建与复查
+
+在仓库根目录使用 Flutter 3.47.9 和 Android 开发工具。正式分发前请按 [签名配置](android/app/build.gradle.kts) 设置自己的密钥，缺省配置使用调试签名。
+
+```sh
+flutter pub get
+flutter test test/audio_output_test.dart
+flutter build apk --release --target-platform android-arm64 --split-per-abi --build-name=0.1.6.2 --build-number=20
+```
+
+APK 在 `build/app/outputs/flutter-apk/`。播放同一首曲目，分别选择极高和无损。可用 `adb logcat -s XMusicAudio:I` 查看解码器名称，再用 `adb shell dumpsys media.audio_flinger` 核对该应用的活动音轨和采样率。FFmpeg 的名称带有 `flac` 才能确认当前切到了 FLAC 解码。采样率随曲目而异。
+
+---
+
+## 上游项目说明
+
 <p align="center">
   <img src="android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="96" alt="X-Music">
 </p>
