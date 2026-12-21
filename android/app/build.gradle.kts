@@ -16,7 +16,7 @@ fun signingValue(prop: String, env: String): String? =
     keyProps.getProperty(prop) ?: System.getenv(env)?.takeIf { it.isNotEmpty() }
 val releaseStoreFile = signingValue("storeFile", "ANDROID_KEYSTORE_PATH")
 
-// 测试包：包名加 .debug 后缀、桌面名叫 X-Music Debug，能和正式版同时装在手机上。
+// 测试包在山灵版包名后再加 .debug，能与山灵版和上游版并存。
 // 打开方式：环境变量 X_MUSIC_TEST_BUILD=1，或 flutter build apk --android-project-arg testBuild=true。
 // 正式发布（release.yml）不设它，包名保持不变。
 val isTestBuild: Boolean = run {
@@ -37,7 +37,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "io.github.hoadl114514.netease_client"
+        applicationId = "io.github.hoadl114514.netease_client.shanling"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -47,8 +47,8 @@ android {
         // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
         // flag during build.
         versionCode = flutter.versionCode
-        versionName = flutter.versionName
-        manifestPlaceholders["appLabel"] = "X-Music"
+        versionName = "${flutter.versionName}-shanling.1"
+        manifestPlaceholders["appLabel"] = "X-Music · Shanling"
     }
 
     signingConfigs {
@@ -68,14 +68,14 @@ android {
             if (isTestBuild) {
                 applicationIdSuffix = ".debug"
                 versionNameSuffix = "-debug"
-                manifestPlaceholders["appLabel"] = "X-Music Debug"
+                manifestPlaceholders["appLabel"] = "X-Music · Shanling Debug"
             }
         }
         // flutter run 装的 debug 包同样带后缀，不会覆盖手机上的正式版。
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
-            manifestPlaceholders["appLabel"] = "X-Music Debug"
+            manifestPlaceholders["appLabel"] = "X-Music · Shanling Debug"
         }
     }
 }

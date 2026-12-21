@@ -28,3 +28,9 @@ QRC 解密（QQ 修改版三重 DES + zlib）以及 QRC 时间语义，改编自
 
 - 项目：[ryanheise/just_audio](https://github.com/ryanheise/just_audio)
 - 许可证：MIT（全文见 `third_party/just_audio/LICENSE`）
+
+## FFmpeg 音频解码扩展（Android 山灵版）
+
+山灵版通过 Maven Central 依赖 [Jellyfin 的 Media3 FFmpeg 扩展](https://github.com/jellyfin/jellyfin-androidx-media)。
+使用的构件为 `org.jellyfin.media3:media3-ffmpeg-decoder:1.6.1+2`，
+其发布元数据标注的许可证为 [GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.html)。

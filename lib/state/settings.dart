@@ -95,7 +95,15 @@ class AppSettings extends ChangeNotifier {
     return Future.wait([type, name]).then((r) => r.every((ok) => ok));
   });
 
-  OutputBitDepth get outputBitDepth => OutputBitDepth.byName(_prefs.getString(_kOutputBitDepth));
+  OutputBitDepth get outputBitDepth {
+    final saved = _prefs.getString(_kOutputBitDepth);
+    // 安卓山灵版首次运行时让 FFmpeg 保留高解析度 FLAC 的采样精度。
+    if (saved == null && !kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      return OutputBitDepth.float32;
+    }
+    return OutputBitDepth.byName(saved);
+  }
+
   set outputBitDepth(OutputBitDepth v) => _set(() => _prefs.setString(_kOutputBitDepth, v.name));
 
   /// 输出采样率；0 表示跟随音源。

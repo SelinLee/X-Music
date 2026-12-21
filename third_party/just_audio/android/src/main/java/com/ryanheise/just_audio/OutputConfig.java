@@ -84,7 +84,9 @@ public final class OutputConfig {
                         new AudioProcessor[0], new SilenceSkippingAudioProcessor(), sonic))
                     .build();
             }
-        };
+        // MediaCodec 优先。山灵 Android 7.1 未注册 FLAC 解码器时由 FFmpeg 接管，
+        // 两种解码器共享上面的输出配置，设备选择和采样率逻辑保持一致。
+        }.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON);
     }
 
     /** 不做任何处理的处理器链：不变速、不跳过静音。 */

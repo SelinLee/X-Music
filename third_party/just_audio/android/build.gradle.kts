@@ -70,7 +70,9 @@ android {
 }
 
 dependencies {
-    val exoplayerVersion = "1.4.1"
+    // Jellyfin 1.6.1+2 的 POM 依赖 Media3 1.7.1，所有播放器模块保持一致。
+    val exoplayerVersion = "1.7.1"
+    implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.6.1+2")
     implementation("androidx.media3:media3-exoplayer:$exoplayerVersion")
     implementation("androidx.media3:media3-exoplayer-dash:$exoplayerVersion")
     implementation("androidx.media3:media3-exoplayer-hls:$exoplayerVersion")

@@ -52,6 +52,31 @@ void main() {
     return (player, engine, backend, output);
   }
 
+  test('new Shanling installs request float output at the source rate', () async {
+    final (player, _, _, output) = await setUp();
+    addTearDown(player.dispose);
+    await player.applyOutput();
+    expect(output.applied.last.bitDepth, OutputBitDepth.float32);
+    expect(output.applied.last.sampleRate, 0);
+    expect(output.applied.last.usb, isFalse);
+    expect(output.applied.last.device, isNull);
+  });
+
+  test('saved PCM depth and sample rate take precedence over Shanling defaults', () async {
+    final settings = await testSettings({'output_bit_depth': 'pcm16', 'output_sample_rate': 44100});
+    final output = FakeOutput();
+    final player = PlayerController(
+      engine: FakeEngine(),
+      backend: FakeBackend(),
+      settings: settings,
+      output: output,
+    );
+    addTearDown(player.dispose);
+    await player.applyOutput();
+    expect(output.applied.last.bitDepth, OutputBitDepth.pcm16);
+    expect(output.applied.last.sampleRate, 44100);
+  });
+
   test('mobile network uses the mobile quality, Wi-Fi the default one', () async {
     final (player, _, backend, output) = await setUp();
     final settings = await testSettings({
